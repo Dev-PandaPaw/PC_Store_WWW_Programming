@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUp, ChevronRight, LoaderCircle, Paperclip, Plus, TriangleAlert } from 'lucide-react'
-import { analyzeHardwareAttachment, getAdvisorStatus, sendAdvisorMessage, type AdvisorResponse, type AdvisorStatus, type ChatHistoryItem, type GameReport, type HardwareContext } from '../services/aiAdvisor'
+import { analyzeHardwareAttachment, getAdvisorStatus, sendAdvisorMessage, type AdvisorStatus, type ChatHistoryItem, type GameReport, type HardwareContext } from '../services/aiAdvisor'
 import { resolveProductImage } from '../assets/productImages'
+import { useAuth } from '../contexts/authContextStore'
 import { formatVND } from '../utils/cart'
+import { advisorHistoryKey, loadAdvisorHistory, newAdvisorConversation, saveAdvisorHistory, type AdvisorConversation, type AdvisorTurn } from '../utils/advisorHistory'
 import AdvisorRobot from '../components/AdvisorRobot'
 import Breadcrumbs from '../components/Breadcrumbs'
 import ComponentBuildCard from '../components/ComponentBuildCard'
@@ -11,8 +13,6 @@ import ChatAttachmentInput, { ChatFilePreview, type ChatAttachment, type ChatAtt
 import advisorMascot from '../assets/branding/pixelcore-assistant.png'
 import '../styles/ai-chat.css'
 
-interface Turn { id: number; question: string; answer?: AdvisorResponse; error?: string; code?: string; hardware?: HardwareContext; attachment?: ChatAttachment }
-interface Conversation { id: number; turns: Turn[]; hardware?: HardwareContext }
 function AdvisorIcon() {
   return <img className="ai-brand-icon" src={advisorMascot} alt="" aria-hidden="true"/>
 }
@@ -40,11 +40,20 @@ const prompts = [
 const quickPrompts = ['Build PC linh kiện rời dưới 35 triệu', 'PC đồ họa, chỉnh sửa video', 'Build PC màu trắng dưới 35 triệu', 'Chuột không dây dưới 1 triệu']
 
 export default function AiChatPage() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="ai-page"><p className="ai-history__loading" role="status">Đang mở lịch sử tư vấn…</p></div>
+  const storageKey = advisorHistoryKey(user?.id)
+  return <AdvisorChat key={storageKey} storageKey={storageKey} />
+}
+
+function AdvisorChat({ storageKey }: { storageKey: string }) {
   const [status,setStatus]=useState<AdvisorStatus|null>(null)
   const [statusError,setStatusError]=useState(false)
   const [draft,setDraft]=useState('')
-  const [conversations,setConversations]=useState<Conversation[]>([{id:0,turns:[]}])
-  const [conversationId,setConversationId]=useState(0)
+  const [history, setHistory] = useState(() => loadAdvisorHistory(storageKey))
+  const savedHistory = useRef(history)
+  const [storageError, setStorageError] = useState(false)
+  const { conversations, conversationId } = history
   const [loading,setLoading]=useState(false)
   const [attachmentBusy,setAttachmentBusy]=useState(false)
   const [pendingAttachment,setPendingAttachment]=useState<ChatAttachment>()
@@ -53,14 +62,14 @@ export default function AiChatPage() {
   const [refresh,setRefresh]=useState(0)
   const abort=useRef<AbortController|null>(null)
   const requestNumber=useRef(0)
-  const nextId=useRef(0)
   const log=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLTextAreaElement>(null)
   useEffect(()=>{const el=input.current;if(el){el.style.height='auto';el.style.height=`${Math.min(132,Math.max(44,el.scrollHeight))}px`}},[draft])
   const attachment=useRef<ChatAttachmentHandle>(null)
-  const hardware=conversations.find(conversation=>conversation.id===conversationId)?.hardware
-  function setHardware(value?:HardwareContext) {setConversations(previous=>previous.map(conversation=>conversation.id===conversationId?{...conversation,hardware:value}:conversation))}
-  const turns=conversations.find(conversation=>conversation.id===conversationId)?.turns||[]
+  const currentConversation = conversations.find(conversation => conversation.id === conversationId)
+  const recentConversations = conversations.filter(conversation => conversation.turns.length)
+  const hardware = currentConversation?.hardware
+  const turns = currentConversation?.turns ?? []
   const successful=turns.filter(turn=>turn.answer)
   const showGreeting=turns.length===0
   const maxLength=status?.maxMessageLength||1200
@@ -68,6 +77,13 @@ export default function AiChatPage() {
   const remaining=Math.max(0,Math.ceil((retryAt-now)/1000))
   const ended=successful.length>=maxTurns
   const ready=status?.configured===true
+
+  useLayoutEffect(() => {
+    if (savedHistory.current === history) return
+    const saved = saveAdvisorHistory(storageKey, history, savedHistory.current)
+    if (saved) savedHistory.current = history
+    setStorageError(!saved)
+  }, [history, storageKey])
 
   useEffect(()=>{
     const controller=new AbortController()
@@ -95,41 +111,54 @@ export default function AiChatPage() {
   },[turns,loading,conversationId])
   useEffect(()=>{const before=document.title;document.title='Tư vấn cấu hình | PixelCore';return()=>{document.title=before}},[])
 
-  function setTurns(update:(previous:Turn[])=>Turn[]) {
-    setConversations(previous=>previous.map(conversation=>conversation.id===conversationId?{...conversation,turns:update(conversation.turns)}:conversation))
+  function updateConversation(update: (conversation: AdvisorConversation) => AdvisorConversation) {
+    setHistory(previous => ({
+      ...previous,
+      conversations: previous.conversations.map(conversation => conversation.id === conversationId ? update(conversation) : conversation),
+    }))
+  }
+  function setHardware(value?: HardwareContext) {
+    updateConversation(conversation => ({ ...conversation, hardware: value }))
+  }
+  function setTurns(update: (turns: AdvisorTurn[]) => AdvisorTurn[]) {
+    updateConversation(conversation => ({ ...conversation, turns: update(conversation.turns) }))
   }
   function stopRequest() {
     requestNumber.current++;abort.current?.abort();abort.current=null
     if(loading)setTurns(previous=>previous.map(turn=>!turn.answer&&!turn.error?{...turn,error:'Đã dừng câu trả lời. Bạn có thể thử lại tin nhắn này.'}:turn))
     setLoading(false)
   }
-  function openConversation(id:number) {
+  function openConversation(id: string) {
     if(id===conversationId)return
-    stopRequest();setDraft('');setPendingAttachment(undefined);setAttachmentBusy(false);setConversationId(id)
+    stopRequest();setDraft('');setPendingAttachment(undefined);setAttachmentBusy(false)
+    setHistory(previous => ({ ...previous, conversationId: id }))
     input.current?.focus()
   }
   function reset() {
     attachment.current?.clear()
-    stopRequest();setDraft('');setPendingAttachment(undefined);setAttachmentBusy(false);setHardware(undefined)
-    if(turns.length){
-      const empty=conversations.find(conversation=>!conversation.turns.length)
-      if(empty)setConversationId(empty.id)
-      else {
-        const id=++nextId.current
-        setConversations(previous=>[{id,turns:[]},...previous]);setConversationId(id)
-      }
+    stopRequest();setDraft('');setPendingAttachment(undefined);setAttachmentBusy(false)
+    if (turns.length) {
+      const empty = conversations.find(conversation => !conversation.turns.length)
+      const next = empty ?? newAdvisorConversation()
+      setHistory(previous => ({
+        conversationId: next.id,
+        conversations: empty ? previous.conversations : [next, ...previous.conversations],
+      }))
     }
     input.current?.focus()
   }
   async function send(text=draft, retryId?:number) {
     const previousTurn=retryId?turns.find(turn=>turn.id===retryId):undefined
     const attached=previousTurn?.attachment||(!retryId?pendingAttachment:undefined)
+    const attachmentName = previousTurn?.attachmentName ?? attached?.file.name
+    if (retryId && attachmentName && !attached && !previousTurn?.hardware) return
     const message=text.trim()||(attached||hardware?'Đề xuất linh kiện phù hợp với thông số trong file.':'')
     if(!message||message.length>maxLength||loading||attachmentBusy||(abort.current&&!abort.current.signal.aborted)||remaining>0||ended||!ready) return
     let context=retryId?previousTurn?.hardware:attached?undefined:hardware
     const history:ChatHistoryItem[]=successful.flatMap(turn=>[{role:'user' as const,content:turn.question},{role:'assistant' as const,content:turn.answer!.message}])
     const id=retryId||Date.now()
-    setTurns(previous=>retryId?previous.map(turn=>turn.id===id?{id,question:message,hardware:context,attachment:attached}:turn):[...previous,{id,question:message,hardware:context,attachment:attached}])
+    const pendingTurn: AdvisorTurn = { id, question: message, hardware: context, attachment: attached, attachmentName }
+    setTurns(previous => retryId ? previous.map(turn => turn.id === id ? pendingTurn : turn) : [...previous, pendingTurn])
     setDraft('');setPendingAttachment(undefined);setLoading(true)
     const controller=new AbortController();abort.current=controller
     const sequence=++requestNumber.current
@@ -167,12 +196,18 @@ export default function AiChatPage() {
         <button type="button" className="ai-reset" onClick={reset}><Plus size={17}/><span>Hội thoại mới</span></button>
         <h2>Hội thoại gần đây</h2>
         <div className="ai-history__list">
-          {conversations.filter(conversation=>conversation.turns.length).map(conversation=><button type="button" key={conversation.id} className={conversation.id===conversationId?'is-active':''} aria-current={conversation.id===conversationId?'true':undefined} onClick={()=>openConversation(conversation.id)} title={conversation.turns[0].question}>{conversation.turns[0].question}</button>)}
-          {!conversations.some(conversation=>conversation.turns.length)&&<p className="ai-history__empty">Những cuộc trò chuyện của bạn sẽ xuất hiện ở đây.</p>}
+          {recentConversations.map(conversation=><button type="button" key={conversation.id} className={conversation.id===conversationId?'is-active':''} aria-current={conversation.id===conversationId?'true':undefined} onClick={()=>openConversation(conversation.id)} title={conversation.turns[0].question}>{conversation.turns[0].question}</button>)}
+          {!recentConversations.length&&<p className="ai-history__empty">Những cuộc trò chuyện của bạn sẽ xuất hiện ở đây.</p>}
         </div>
       </aside>
       <section className="ai-chat" aria-label="Trò chuyện tư vấn sản phẩm">
-        <button type="button" className="ai-reset ai-reset--compact" onClick={reset}><Plus size={17}/><span>Hội thoại mới</span></button>
+        <div className="ai-chat__mobile-actions">
+          {!!recentConversations.length && <select className="ai-reset" aria-label="Lịch sử hội thoại" value={turns.length ? conversationId : ''} onChange={event => openConversation(event.target.value)}>
+            <option value="" disabled>Hội thoại gần đây</option>
+            {recentConversations.map(conversation => <option key={conversation.id} value={conversation.id}>{conversation.turns[0].question}</option>)}
+          </select>}
+          <button type="button" className="ai-reset" onClick={reset}><Plus size={17}/><span>Hội thoại mới</span></button>
+        </div>
 
         <div className={`ai-chat__log${showGreeting?' ai-chat__log--welcome':''}`} ref={log} role="log" aria-live="polite" aria-relevant="additions text">
           {showGreeting&&<div className="ai-welcome">
@@ -183,8 +218,9 @@ export default function AiChatPage() {
             <div className="ai-prompts">{prompts.map(prompt=><button type="button" key={prompt.text} disabled={!ready||loading||remaining>0} onClick={()=>send(prompt.text)}><strong>{prompt.title}</strong><small>{prompt.description}</small></button>)}</div>
           </div>}
           {(statusError||status?.configured===false)&&<div className="ai-status-note" role="status"><TriangleAlert size={18}/><div><strong>Trợ lý AI tạm thời chưa sẵn sàng</strong><p>Bạn có thể kiểm tra lại kết nối hoặc quay lại sau.</p><button type="button" onClick={()=>setRefresh(value=>value+1)}>Kiểm tra lại kết nối</button></div></div>}
+          {storageError && <div className="ai-status-note" role="status"><TriangleAlert size={18}/><p>Trình duyệt chưa lưu được lịch sử tư vấn.</p></div>}
           {turns.map(turn=><div className="ai-turn" key={turn.id}>
-            <div className="ai-user-message"><span>Bạn</span>{turn.attachment&&<ChatFilePreview attachment={turn.attachment} sent/>}<p>{turn.question}</p></div>
+            <div className="ai-user-message"><span>Bạn</span>{turn.attachment ? <ChatFilePreview attachment={turn.attachment} sent/> : turn.attachmentName && <span><Paperclip size={12}/> {turn.attachmentName}</span>}<p>{turn.question}</p></div>
             {turn.answer&&<div className="ai-answer"><div className="ai-answer__label"><AdvisorIcon/> PixelCore</div><p className="ai-answer__text">{turn.answer.message}</p>
               {turn.answer.game&&<GameRequirementsCard game={turn.answer.game}/>}
               {turn.answer.build&&<ComponentBuildCard build={turn.answer.build} products={turn.answer.products}/>}
@@ -205,7 +241,9 @@ export default function AiChatPage() {
               </article>)}</div>}
               {turn.answer.outcome==='no_match'&&<Link className="ai-empty-link" to="/catalog">Xem danh mục hiện tại <ArrowRight size={15}/></Link>}
             </div>}
-            {turn.error&&<div className="ai-error" role="alert"><TriangleAlert size={19}/><div><p>{turn.error}</p><button type="button" disabled={loading||remaining>0||!ready} onClick={()=>send(turn.question,turn.id)}>{remaining>0?`Thử lại sau ${remaining}s`:'Thử lại tin nhắn này'}</button></div></div>}
+            {turn.error&&<div className="ai-error" role="alert"><TriangleAlert size={19}/><div><p>{turn.error}</p>{turn.attachmentName && !turn.attachment && !turn.hardware
+              ? <p>Đính kèm lại file trước khi gửi lại câu hỏi.</p>
+              : <button type="button" disabled={loading||remaining>0||!ready} onClick={()=>send(turn.question,turn.id)}>{remaining>0?`Thử lại sau ${remaining}s`:'Thử lại tin nhắn này'}</button>}</div></div>}
           </div>)}
           {loading&&<div className="ai-thinking" role="status"><AdvisorIcon/><span>{attachmentBusy?'Đang đọc ảnh và thông số bạn gửi':'Đang tìm linh kiện phù hợp'}</span><i/><i/><i/></div>}
         </div>
