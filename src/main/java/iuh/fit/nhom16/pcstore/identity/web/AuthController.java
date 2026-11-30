@@ -17,6 +17,7 @@ import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -92,7 +93,9 @@ public class AuthController {
             if (ex.getStatusCode() == HttpStatus.UNAUTHORIZED || ex.getStatusCode() == HttpStatus.FORBIDDEN) {
                 SecurityContextHolder.clearContext();
                 HttpSession session = request != null ? request.getSession(false) : null;
-                if (session != null) {
+                // A guest also has a session, used for the cart. Only expire a
+                // session here when it carried an account that is no longer valid.
+                if (session != null && auth != null && !(auth instanceof AnonymousAuthenticationToken)) {
                     session.invalidate();
                 }
             }

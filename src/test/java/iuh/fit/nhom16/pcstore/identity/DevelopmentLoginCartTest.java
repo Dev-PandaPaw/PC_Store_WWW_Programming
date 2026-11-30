@@ -1,6 +1,7 @@
 package iuh.fit.nhom16.pcstore.identity;
 
 import iuh.fit.nhom16.pcstore.cart.dto.CartDtos.CartResponse;
+import iuh.fit.nhom16.pcstore.cart.model.CartSession;
 import iuh.fit.nhom16.pcstore.cart.repository.CartRepository;
 import iuh.fit.nhom16.pcstore.cart.security.CartOwnerResolver;
 import iuh.fit.nhom16.pcstore.cart.security.CartUserIdentity;
@@ -15,10 +16,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -28,6 +34,35 @@ class DevelopmentLoginCartTest {
     final CartStorageService carts = mock(CartStorageService.class);
     final AuthController controller = new AuthController(auth, users, carts);
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+
+    @Test void currentUserCheckPreservesAnonymousCartSession() {
+        var authToken = new AnonymousAuthenticationToken("test", "anonymousUser",
+                AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
+        SecurityContextHolder.getContext().setAuthentication(authToken);
+        when(auth.requireAuthenticatedUser(authToken)).thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var session = new MockHttpSession();
+        var guestCart = new CartSession();
+        session.setAttribute(CartSession.ATTRIBUTE, guestCart);
+        var request = new MockHttpServletRequest();
+        request.setSession(session);
+
+        assertThrows(ResponseStatusException.class, () -> controller.getCurrentUser(request));
+        assertSame(guestCart, session.getAttribute(CartSession.ATTRIBUTE));
+        assertFalse(session.isInvalid());
+    }
+
+    @Test void currentUserCheckStillInvalidatesExpiredAccountSession() {
+        var authToken = UsernamePasswordAuthenticationToken.authenticated(
+                "expired account", null, AuthorityUtils.createAuthorityList("ROLE_CUSTOMER"));
+        SecurityContextHolder.getContext().setAuthentication(authToken);
+        when(auth.requireAuthenticatedUser(authToken)).thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var session = new MockHttpSession();
+        var request = new MockHttpServletRequest();
+        request.setSession(session);
+
+        assertThrows(ResponseStatusException.class, () -> controller.getCurrentUser(request));
+        assertTrue(session.isInvalid());
+    }
 
     @Test void realLoginReturnsMergedCartAndIdentityAcceptedByCheckout() {
         var user = new User("customer@example.test", "hash", "Customer", "0912345678");
