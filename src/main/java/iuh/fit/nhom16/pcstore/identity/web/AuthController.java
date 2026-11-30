@@ -9,6 +9,8 @@ import iuh.fit.nhom16.pcstore.identity.model.AuthenticatedAccount;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ForgotPasswordRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.LoginRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterRequest;
+import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterSendOtpRequest;
+import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterWithOtpRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ResetPasswordRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UserDto;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +50,20 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<UserDto> register(@Valid @RequestBody RegisterRequest req) {
         UserDto created = authService.register(req);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PostMapping("/register/send-otp")
+    public ResponseEntity<Map<String, String>> sendRegistrationOtp(@Valid @RequestBody RegisterSendOtpRequest req) {
+        authService.sendRegistrationEmailOtp(req);
+        return ResponseEntity.ok(Map.of(
+                "message", "Mã OTP 6 chữ số đã được gửi tới email của bạn. Vui lòng kiểm tra hộp thư để hoàn tất đăng ký."
+        ));
+    }
+
+    @PostMapping("/register/confirm")
+    public ResponseEntity<UserDto> confirmRegistration(@Valid @RequestBody RegisterWithOtpRequest req) {
+        UserDto created = authService.registerWithEmailOtp(req);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 

@@ -14,6 +14,18 @@ export function extractIdentityError(err, fallback = 'Đã xảy ra lỗi. Vui l
   return fallback
 }
 
+export async function requestRegistrationOtp({ email, phone }) {
+  await ensureCsrfToken()
+  const { data } = await http.post('/auth/register/send-otp', { email, phone })
+  return data
+}
+
+export async function confirmRegistrationWithOtp({ email, password, fullName, phone, otpCode }) {
+  await ensureCsrfToken()
+  const { data } = await http.post('/auth/register/confirm', { email, password, fullName, phone, otpCode })
+  return data
+}
+
 export async function requestPasswordResetOtp(email) {
   await ensureCsrfToken()
   const { data } = await http.post('/auth/forgot-password', { email })
@@ -40,6 +52,18 @@ export async function saveProfile(payload) {
 export async function changeAccountPassword({ currentPassword, newPassword }) {
   await ensureCsrfToken()
   const { data } = await http.post('/account/change-password', { currentPassword, newPassword })
+  return data
+}
+
+export async function sendEmailOtp() {
+  await ensureCsrfToken()
+  const { data } = await http.post('/account/email/send-otp')
+  return data
+}
+
+export async function verifyEmailOtp(otpCode) {
+  await ensureCsrfToken()
+  const { data } = await http.post('/account/email/verify-otp', { otpCode })
   return data
 }
 

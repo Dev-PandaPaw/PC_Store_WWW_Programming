@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/authContextStore'
 import provinces from '../data/vietnamDistricts.json'
 import { selectedAddress } from '../utils/addresses'
@@ -8,8 +8,8 @@ import {
   extractIdentityError,
   fetchProfile,
   saveProfile,
-  sendPhoneOtp,
-  verifyPhoneOtp,
+  sendEmailOtp,
+  verifyEmailOtp,
 } from '../services/identity'
 
 const sectionCardStyle = {
@@ -54,13 +54,15 @@ const primaryBtnStyle = (disabled) => ({
 
 export default function ProfilePage() {
   const { user, updateCachedUser } = useAuth()
+  const location = useLocation()
+  const justRegistered = Boolean(location.state?.justRegistered)
 
   const [loadingProfile, setLoadingProfile] = useState(true)
   const [profile, setProfile] = useState({
     fullName: user?.fullName || '',
     email: user?.email || '',
+    emailVerified: Boolean(user?.emailVerified),
     phone: user?.phone || '',
-    phoneVerified: Boolean(user?.phoneVerified),
     recipientName: user?.recipientName || '',
     province: user?.province || '',
     district: user?.district || '',
@@ -72,9 +74,9 @@ export default function ProfilePage() {
   const [profileMsg, setProfileMsg] = useState(null)
   const [savingProfile, setSavingProfile] = useState(false)
 
-  // Xác minh số điện thoại OTP
+  // Xác minh email OTP
   const [otpBoxOpen, setOtpBoxOpen] = useState(false)
-  const [phoneOtp, setPhoneOtp] = useState('')
+  const [emailOtp, setEmailOtp] = useState('')
   const [otpCooldown, setOtpCooldown] = useState(0)
   const [otpBusy, setOtpBusy] = useState(false)
   const [otpMsg, setOtpMsg] = useState(null)
@@ -104,8 +106,8 @@ export default function ProfilePage() {
         setProfile({
           fullName: data.fullName || '',
           email: data.email || '',
+          emailVerified: Boolean(data.emailVerified),
           phone: data.phone || '',
-          phoneVerified: Boolean(data.phoneVerified),
           recipientName: data.recipientName || '',
           province: data.province || '',
           district: data.district || '',
@@ -146,7 +148,6 @@ export default function ProfilePage() {
     e.preventDefault()
     if (savingProfile) return
     setProfileMsg(null)
-    setOtpMsg(null)
     setSavingProfile(true)
 
     try {
@@ -163,8 +164,8 @@ export default function ProfilePage() {
       setProfile((prev) => ({
         ...prev,
         fullName: updated.fullName || '',
+        emailVerified: Boolean(updated.emailVerified),
         phone: updated.phone || '',
-        phoneVerified: Boolean(updated.phoneVerified),
         recipientName: updated.recipientName || '',
         province: updated.province || '',
         district: updated.district || '',
@@ -172,7 +173,6 @@ export default function ProfilePage() {
         addressLine: updated.addressLine || '',
       }))
       if (updateCachedUser) updateCachedUser(updated)
-      if (updated.phoneVerified) setOtpBoxOpen(false)
 
       setProfileMsg({ type: 'success', text: 'Cập nhật hồ sơ và địa chỉ nhận hàng mặc định thành công.' })
     } catch (err) {
@@ -182,12 +182,12 @@ export default function ProfilePage() {
     }
   }
 
-  const handleSendPhoneOtp = async () => {
+  const handleSendEmailOtp = async () => {
     if (otpBusy || otpCooldown > 0) return
     setOtpMsg(null)
     setOtpBusy(true)
     try {
-      const res = await sendPhoneOtp()
+      const res = await sendEmailOtp()
       setOtpBoxOpen(true)
       setOtpCooldown(60)
       setOtpMsg({
@@ -197,17 +197,17 @@ export default function ProfilePage() {
     } catch (err) {
       setOtpMsg({
         type: 'error',
-        text: extractIdentityError(err, 'Vui lòng lưu số điện thoại hợp lệ trước khi gửi mã xác minh.'),
+        text: extractIdentityError(err, 'Không thể gửi mã OTP lúc này. Vui lòng thử lại.'),
       })
     } finally {
       setOtpBusy(false)
     }
   }
 
-  const handleVerifyPhoneOtp = async (e) => {
+  const handleVerifyEmailOtp = async (e) => {
     e.preventDefault()
     if (otpBusy) return
-    const code = phoneOtp.trim()
+    const code = emailOtp.trim()
     if (!/^[0-9]{6}$/.test(code)) {
       setOtpMsg({ type: 'error', text: 'Mã OTP phải gồm đúng 6 chữ số.' })
       return
@@ -216,16 +216,15 @@ export default function ProfilePage() {
     setOtpMsg(null)
     setOtpBusy(true)
     try {
-      const updated = await verifyPhoneOtp(code)
+      const updated = await verifyEmailOtp(code)
       setProfile((prev) => ({
         ...prev,
-        phone: updated.phone || prev.phone,
-        phoneVerified: Boolean(updated.phoneVerified),
+        emailVerified: Boolean(updated.emailVerified),
       }))
       if (updateCachedUser) updateCachedUser(updated)
-      setPhoneOtp('')
+      setEmailOtp('')
       setOtpBoxOpen(false)
-      setOtpMsg({ type: 'success', text: 'Xác minh số điện thoại thành công. Bạn đã đủ điều kiện đặt hàng.' })
+      setOtpMsg({ type: 'success', text: 'Xác minh email tài khoản thành công.' })
     } catch (err) {
       setOtpMsg({ type: 'error', text: extractIdentityError(err, 'Mã xác minh không hợp lệ.') })
     } finally {
@@ -285,7 +284,7 @@ export default function ProfilePage() {
             Hồ Sơ Tài Khoản
           </h1>
           <p style={{ margin: '0.3rem 0 0', fontSize: '0.88rem', color: '#64748b' }}>
-            Quản lý thông tin cá nhân, xác minh số điện thoại đặt hàng và địa chỉ nhận hàng mặc định.
+            Quản lý thông tin cá nhân, xác minh email tài khoản và địa chỉ nhận hàng mặc định.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.6rem' }}>
@@ -306,6 +305,24 @@ export default function ProfilePage() {
           </Link>
         </div>
       </div>
+
+      {justRegistered && !loadingProfile && !profile.emailVerified && (
+        <div
+          role="status"
+          style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1e40af',
+            padding: '0.85rem 1rem',
+            borderRadius: '8px',
+            marginBottom: '1.25rem',
+            fontSize: '0.88rem',
+            lineHeight: 1.5,
+          }}
+        >
+          Đăng ký tài khoản thành công! Vui lòng bấm <strong>Gửi mã OTP xác minh</strong> bên dưới để hoàn tất xác thực email <strong>{profile.email}</strong>.
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         {/* KHỐI 1: THÔNG TIN HỒ SƠ & ĐỊA CHỈ MẶC ĐỊNH */}
@@ -331,11 +348,11 @@ export default function ProfilePage() {
                 fontWeight: 600,
                 padding: '0.25rem 0.65rem',
                 borderRadius: '999px',
-                background: profile.phoneVerified ? '#dcfce7' : '#fef3c7',
-                color: profile.phoneVerified ? '#166534' : '#92400e',
+                background: profile.emailVerified ? '#dcfce7' : '#fef3c7',
+                color: profile.emailVerified ? '#166534' : '#92400e',
               }}
             >
-              {profile.phoneVerified ? 'SĐT đã xác minh' : 'SĐT chưa xác minh'}
+              {profile.emailVerified ? 'Email đã xác minh' : 'Email chưa xác minh'}
             </span>
           </div>
 
@@ -506,8 +523,8 @@ export default function ProfilePage() {
             </form>
           )}
 
-          {/* KHU VỰC XÁC MINH SỐ ĐIỆN THOẠI */}
-          {!loadingProfile && !profile.phoneVerified && (
+          {/* KHU VỰC XÁC MINH EMAIL TÀI KHOẢN */}
+          {!loadingProfile && !profile.emailVerified && (
             <div
               style={{
                 marginTop: '1.35rem',
@@ -526,16 +543,16 @@ export default function ProfilePage() {
               >
                 <div>
                   <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'block' }}>
-                    Xác minh số điện thoại đặt hàng
+                    Xác minh email tài khoản
                   </strong>
                   <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
-                    Lưu số điện thoại ở trên, sau đó nhận mã OTP 6 chữ số để kích hoạt quyền đặt hàng.
+                    Nhận mã OTP 6 chữ số gửi tới <strong>{profile.email || 'email tài khoản'}</strong> để xác thực chủ sở hữu.
                   </span>
                 </div>
                 <button
                   type="button"
-                  disabled={otpBusy || otpCooldown > 0 || !profile.phone.trim()}
-                  onClick={handleSendPhoneOtp}
+                  disabled={otpBusy || otpCooldown > 0 || !profile.email.trim()}
+                  onClick={handleSendEmailOtp}
                   style={{
                     padding: '0.55rem 0.95rem',
                     borderRadius: '6px',
@@ -544,8 +561,8 @@ export default function ProfilePage() {
                     color: '#1d4ed8',
                     fontWeight: 600,
                     fontSize: '0.84rem',
-                    cursor: otpBusy || otpCooldown > 0 || !profile.phone.trim() ? 'not-allowed' : 'pointer',
-                    opacity: otpBusy || otpCooldown > 0 || !profile.phone.trim() ? 0.65 : 1,
+                    cursor: otpBusy || otpCooldown > 0 || !profile.email.trim() ? 'not-allowed' : 'pointer',
+                    opacity: otpBusy || otpCooldown > 0 || !profile.email.trim() ? 0.65 : 1,
                   }}
                 >
                   {otpCooldown > 0 ? `Gửi lại sau ${otpCooldown}s` : 'Gửi mã OTP xác minh'}
@@ -571,7 +588,7 @@ export default function ProfilePage() {
 
               {otpBoxOpen && (
                 <form
-                  onSubmit={handleVerifyPhoneOtp}
+                  onSubmit={handleVerifyEmailOtp}
                   style={{
                     display: 'flex',
                     gap: '0.75rem',
@@ -586,8 +603,8 @@ export default function ProfilePage() {
                     maxLength={6}
                     required
                     placeholder="Nhập 6 chữ số OTP"
-                    value={phoneOtp}
-                    onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    value={emailOtp}
+                    onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     style={{
                       ...inputStyle,
                       width: '200px',
@@ -603,7 +620,7 @@ export default function ProfilePage() {
             </div>
           )}
 
-          {otpMsg && profile.phoneVerified && (
+          {otpMsg && profile.emailVerified && (
             <div
               role="status"
               style={{

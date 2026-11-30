@@ -9,6 +9,7 @@ import iuh.fit.nhom16.pcstore.cart.dto.CartDtos.CartResponse;
 public record UserDto(
     UUID id,
     String email,
+    boolean emailVerified,
     String fullName,
     String phone,
     boolean phoneVerified,
@@ -28,6 +29,7 @@ public record UserDto(
         return new UserDto(
             user.getId(),
             user.getEmail(),
+            user.getEmailVerifiedAt() != null,
             user.getFullName(),
             user.getPhone(),
             user.getPhoneVerifiedAt() != null,
@@ -43,7 +45,7 @@ public record UserDto(
         );
     }
     public UserDto withCart(CartResponse cart) {
-        return new UserDto(id, email, fullName, phone, phoneVerified, recipientName, province, district, ward,
+        return new UserDto(id, email, emailVerified, fullName, phone, phoneVerified, recipientName, province, district, ward,
                 addressLine, status, statusReason, roles, createdAt, cart);
     }
 }

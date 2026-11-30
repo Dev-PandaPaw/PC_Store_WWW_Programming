@@ -6,6 +6,7 @@ import iuh.fit.nhom16.pcstore.identity.model.AuthenticatedAccount;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ChangePasswordRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UpdateProfileRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UserDto;
+import iuh.fit.nhom16.pcstore.identity.web.dto.VerifyEmailOtpRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.VerifyPhoneOtpRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -65,6 +66,23 @@ public class AccountController {
         }
 
         return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được đăng xuất."));
+    }
+
+    @PostMapping("/email/send-otp")
+    public ResponseEntity<Map<String, String>> sendEmailOtp(Authentication authentication) {
+        User user = authService.requireAuthenticatedUser(authentication);
+        authService.sendEmailVerificationOtp(user.getId());
+        return ResponseEntity.ok(Map.of(
+                "message", "Mã OTP 6 chữ số đã được gửi tới email tài khoản của bạn."
+        ));
+    }
+
+    @PostMapping("/email/verify-otp")
+    public ResponseEntity<UserDto> verifyEmailOtp(@Valid @RequestBody VerifyEmailOtpRequest req,
+                                                  Authentication authentication) {
+        User user = authService.requireAuthenticatedUser(authentication);
+        UserDto updated = authService.verifyEmailWithOtp(user.getId(), req.otpCode());
+        return ResponseEntity.ok(updated);
     }
 
     @PostMapping("/phone/send-otp")
