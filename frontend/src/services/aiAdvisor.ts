@@ -33,7 +33,7 @@ export interface HardwarePart {
   category: string; model: string; socket: string; memoryType: '' | 'DDR3' | 'DDR4' | 'DDR5';
   capacityGb: number; wattageW: number; confidence: 'high' | 'low';
 }
-export interface HardwareContext {use: 'current' | 'desired'; components: HardwarePart[]; filename: string}
+export interface HardwareContext {use: 'auto' | 'current' | 'desired'; components: HardwarePart[]; filename: string}
 export interface HardwareExtraction {readable: boolean; components: HardwarePart[]; notes: string[]}
 
 export async function analyzeHardwareAttachment(file: File, signal: AbortSignal): Promise<HardwareExtraction> {

@@ -21,6 +21,9 @@ public class HardwareAttachmentService {
             Không tìm sản phẩm, không thêm thông số từ kiến thức về model, không đoán socket/chuẩn RAM khi không ghi rõ.
             Mỗi category tối đa một mục; category chỉ cpu,mainboard,ram,vga,storage,psu,case,cooling,monitor,mouse,keyboard.
             model là tên/model phần cứng đọc được, tối đa 160 ký tự. Socket không thấy thì chuỗi rỗng.
+            Các CPU/GPU được nối bằng “hoặc”, “or” hoặc dấu / trong cùng một ô là lựa chọn thay thế. Giữ các model đó trong cùng mục, nối bằng “ hoặc ”.
+            Ví dụ “NVIDIA RTX 3070 hoặc AMD RX 6800 XT” là một mục vga. Nếu đọc rõ cả hai, đặt confidence=high.
+            Giữ nguyên hậu tố model như Ti, Super, XT, XTX. Không gộp các model từ những mức cấu hình khác nhau.
             memoryType chỉ DDR3,DDR4,DDR5 hoặc chuỗi rỗng; capacityGb chỉ dung lượng RAM/ổ cứng, 1 TB=1000 GB.
             wattageW chỉ công suất danh định nguồn PSU, không dùng TDP của CPU/GPU. Số chưa rõ dùng 0, không dùng null.
             confidence chỉ high/low; chữ mờ, cắt mất hoặc mâu thuẫn phải low và có notes ngắn để người dùng kiểm tra.

@@ -33,7 +33,7 @@ const ChatAttachmentInput=forwardRef<ChatAttachmentHandle,Props>(function ChatAt
     if(!file.size){setError('File đang trống. Hãy chọn file có thông số máy.');return}
     if(file.size>5*1024*1024){setError('Mỗi file tối đa 5 MB.');return}
     if(['txt','csv','json'].includes(ext)&&file.size>32768){setError('File văn bản tối đa 32 KB. Hãy chỉ giữ phần thông số.');return}
-    setError('');onChange({file,use:value?.use||'current'})
+    setError('');onChange({file,use:value?.use||'auto'})
   }
   useImperativeHandle(ref,()=>({choose:()=>{if(!disabled&&!sending)fileInput.current?.click()},accept:add,clear:remove}))
   return <div className="ai-attachment">
@@ -41,7 +41,7 @@ const ChatAttachmentInput=forwardRef<ChatAttachmentHandle,Props>(function ChatAt
     {value&&<section className="ai-attachment__draft" aria-label="File chờ gửi">
       <ChatFilePreview attachment={value}/>
       <div className="ai-attachment__caption"><strong title={value.file.name}>{value.file.name}</strong>
-        <label><span className="ai-sr-only">Nội dung ảnh hoặc file</span><select value={value.use} disabled={sending} onChange={event=>onChange({...value,use:event.target.value as HardwareContext['use']})}><option value="current">Máy hiện tại</option><option value="desired">Cấu hình tham khảo</option></select></label>
+        <label><span className="ai-sr-only">Nội dung ảnh hoặc file</span><select value={value.use} disabled={sending} onChange={event=>onChange({...value,use:event.target.value as HardwareContext['use']})}><option value="auto">Tự nhận diện</option><option value="current">Máy hiện tại</option><option value="desired">Cấu hình tham khảo</option></select></label>
       </div>
       <button type="button" className="ai-attachment__remove" aria-label="Bỏ file đính kèm" onClick={remove} disabled={sending}><X size={17}/></button>
     </section>}

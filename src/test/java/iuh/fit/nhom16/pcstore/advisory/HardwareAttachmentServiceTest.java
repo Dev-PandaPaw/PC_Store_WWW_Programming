@@ -38,6 +38,13 @@ class HardwareAttachmentServiceTest {
         when(ai.ask(anyString(),any(),eq(HardwareAttachmentService.Extraction.class),anyString())).thenReturn(new HardwareAttachmentService.Extraction(false,List.of(),List.of("Không có thông số PC.")));
         assertFalse(service.analyze(text("specs.txt","random"),"c").readable());
     }
+    @Test void acceptsMultipleClearlyReadGpuOptionsInOneCategory() {
+        var options = new HardwareAttachmentService.Extraction(true,
+                List.of(part("vga", "NVIDIA RTX 3070 hoặc AMD RX 6800 XT", "", "", 0, 0)), List.of());
+        when(ai.ask(contains("Nếu đọc rõ cả hai, đặt confidence=high"), any(), eq(HardwareAttachmentService.Extraction.class), eq("c")))
+                .thenReturn(options);
+        assertEquals(options, service.analyze(text("specs.txt", "GPU: NVIDIA RTX 3070 hoặc AMD RX 6800 XT"), "c"));
+    }
     @Test void attachmentContextRejectsDuplicateCategoriesUnknownFieldsAndControlCharacters() {
         var part=extraction().components().getFirst();
         assertThrows(AiFailure.class,()->HardwareContext.validate(new HardwareContext("other",List.of(part),"specs.txt")));

@@ -89,7 +89,7 @@ paths:
                   description: Reviewed hardware context, kept separate from purchase criteria. Current-machine parts are never interpreted as mandatory models for the new purchase. No file bytes or client URLs accepted here. Uncertain model readings require review before recommendations. Conflicting known sockets and DDR standards are rejected; missing facts remain needs_verification. Clients retain this context explicitly for follow-up messages and can clear it at any time.
                   required: [use, components, filename]
                   properties:
-                    use: {type: string, enum: [current, desired]}
+                    use: {type: string, enum: [auto, current, desired], description: Auto treats clear CPU/GPU alternatives in a row as reference requirements.}
                     filename: {type: string, maxLength: 160}
                     components: {type: array, minItems: 1, maxItems: 12, items: {$ref: '#/components/schemas/HardwarePart'}}
                 history:

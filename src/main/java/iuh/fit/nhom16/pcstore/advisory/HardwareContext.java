@@ -9,7 +9,7 @@ public record HardwareContext(String use,List<Part> components,String filename) 
     public record Part(String category,String model,String socket,String memoryType,int capacityGb,int wattageW,String confidence) {}
     public static void validate(HardwareContext context) {
         if(context==null) return;
-        if(!Set.of("current","desired").contains(Objects.toString(context.use(),"")) || !text(context.filename(),160,true)) throw invalid();
+        if(!Set.of("auto","current","desired").contains(Objects.toString(context.use(),"")) || !text(context.filename(),160,true)) throw invalid();
         validateParts(context.components(),false);
     }
     static void validateParts(List<Part> parts,boolean emptyAllowed) {

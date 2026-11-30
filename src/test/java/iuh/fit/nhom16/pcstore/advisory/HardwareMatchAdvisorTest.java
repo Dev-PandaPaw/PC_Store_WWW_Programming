@@ -63,6 +63,40 @@ class HardwareMatchAdvisorTest {
         var result=advise(desired,"Đề xuất linh kiện phù hợp với thông số trong file.");
         assertEquals("recommendations",result.outcome());assertEquals(List.of("ram"),result.criteria().groups());
     }
+    @Test void autoModeTreatsClearGpuOptionsAsAlternativesAndKeepsExactSuffixes() {
+        var rtxOutOfStock = gpu("NVIDIA RTX 3070", 0);
+        var radeonXt = gpu("AMD Radeon RX 6800 XT", 1);
+        var radeon = gpu("AMD Radeon RX 6800", 1);
+        var rtxTi = gpu("NVIDIA RTX 3070 Ti", 1);
+        items = List.of(radeonXt, radeon, rtxOutOfStock, rtxTi);
+        var options = new HardwareContext("auto", List.of(part("vga", "NVIDIA RTX 3070 hoặc AMD RX 6800 XT", "", "", 0, 0)), "gpu.png");
+
+        var result = advise(options, "Đề xuất linh kiện phù hợp với thông số trong file.");
+        assertEquals("recommendations", result.outcome());
+        assertEquals(List.of("vga"), result.criteria().groups());
+        assertEquals(radeonXt.product().id(), result.products().getFirst().get("id"));
+        verify(retrieval).rank(contains("NVIDIA RTX 3070 hoặc AMD RX 6800 XT"), eq(List.of(radeonXt.product())));
+
+        items = List.of(radeon, rtxTi);
+        var noMatch = advise(options, "Đề xuất linh kiện phù hợp với thông số trong file.");
+        assertEquals("no_match", noMatch.outcome());
+        assertTrue(noMatch.message().contains("NVIDIA RTX 3070 hoặc AMD RX 6800 XT"));
+    }
+
+    @Test void explicitCurrentMachineWithAlternativeModelsAsksWhichModelIsInstalled() {
+        var options = new HardwareContext("current", List.of(part("vga", "NVIDIA RTX 3070 / AMD RX 6800 XT", "", "", 0, 0)), "gpu.png");
+        var result = advise(options, "Đề xuất linh kiện phù hợp với thông số trong file.");
+        assertEquals("clarification", result.outcome());
+        assertTrue(result.message().contains("model nào"));
+        verifyNoInteractions(retrieval, ai);
+    }
+
+    private static Item gpu(String name, int stock) {
+        var id = UUID.randomUUID();
+        var product = new StoreProduct(id.toString(), null, id.toString(), name, "vga", "", "",
+                7_000_000, 7_000_000, List.of(), stock, "gpu.png");
+        return new Item(id, product, "ACTIVE", stock, 0, null);
+    }
     @Test void explicitNewBuildUsesPhotoTargetsWithoutForcingUploadModeChange() {
         var expected=new AiAdvisorService.ChatResponse("Build",List.of(),"recommendations",null,ProductCriteria.empty(),List.of());
         when(builds.advise(anyList(),any(),anyString(),any())).thenReturn(expected);
