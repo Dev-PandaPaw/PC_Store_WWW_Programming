@@ -45,7 +45,7 @@ function extractRecommendationItems(data) {
 }
 
 export async function getPersonalizedRecommendations(options = {}) {
-  const { limit = 6, context = 'home', user = undefined, authLoading = false } = options
+  const { limit = 6, context = 'home', user = undefined, authLoading = false, signal } = options
 
   const hasUser = user !== undefined ? Boolean(user?.id || user?.email) : isUserLoggedIn()
   if (!hasUser || authLoading) {
@@ -56,6 +56,7 @@ export async function getPersonalizedRecommendations(options = {}) {
     const response = await http.get('/v1/recommendations/personalized', {
       params: { limit, context },
       timeout: RECOMMENDATION_TIMEOUT_MS,
+      signal,
     })
 
     const rawList = extractRecommendationItems(response.data)
@@ -74,8 +75,21 @@ export async function getPersonalizedRecommendations(options = {}) {
   return []
 }
 
+export async function getGuestRecommendations({ limit = 6, signal } = {}) {
+  try {
+    const response = await http.get('/v1/recommendations/discover', { timeout: RECOMMENDATION_TIMEOUT_MS, signal })
+    return extractRecommendationItems(response.data)
+      .filter(item => Number.isFinite(item.similarityScore))
+      .slice(0, limit)
+      .map(item => formatProduct(item))
+  } catch (err) {
+    if (!signal?.aborted) console.debug('[Recommendations] Failed to load guest recommendations:', err.message)
+    return []
+  }
+}
+
 export async function getSimilarProducts(productId, options = {}) {
-  const { limit = 4 } = options
+  const { limit = 4, signal } = options
 
   if (!productId) {
     return []
@@ -85,6 +99,7 @@ export async function getSimilarProducts(productId, options = {}) {
     const response = await http.get(`/v1/recommendations/similar/${productId}`, {
       params: { limit },
       timeout: RECOMMENDATION_TIMEOUT_MS,
+      signal,
     })
 
     const rawList = extractRecommendationItems(response.data)

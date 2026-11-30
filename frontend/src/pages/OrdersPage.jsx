@@ -32,7 +32,6 @@ const ORDER_STATUS_TONE = {
 
 function OrderCard({ order, management, busy, run }) {
   const [reason, setReason] = useState('')
-  const [quantities, setQuantities] = useState({})
   const next = NEXT_ADMIN_STATUS[order.status]
   const cancellable = management
     ? ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PROCESSING'].includes(order.status) && order.paymentStatus !== 'PAID'
@@ -70,26 +69,6 @@ function OrderCard({ order, management, busy, run }) {
         <div className="order-row" key={item.productId}>
           <span>{item.name} ({item.sku}) × {item.quantity} · {formatVND(Number(item.unitPrice))}</span>
           <strong>{formatVND(Number(item.unitPrice) * item.quantity)}</strong>
-          {management && order.paymentMethod === 'COD' && order.status === 'PENDING_CONFIRMATION' && (
-            <div>
-              <input
-                aria-label={`Số lượng ${item.name}`}
-                type="number"
-                min="1"
-                max="99"
-                value={quantities[item.productId] ?? item.quantity}
-                onChange={event => setQuantities({ ...quantities, [item.productId]: event.target.value })}
-              />
-              <button
-                type="button"
-                className="admin-list__button admin-list__button--small"
-                disabled={busy || !reason.trim() || !Number.isInteger(Number(quantities[item.productId])) || Number(quantities[item.productId]) < 1 || Number(quantities[item.productId]) > 99}
-                onClick={() => run(() => orderApi.quantity(order, item.productId, Number(quantities[item.productId]), reason))}
-              >
-                Lưu lượng
-              </button>
-            </div>
-          )}
         </div>
       ))}
       <div className="order-row">

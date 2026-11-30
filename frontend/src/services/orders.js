@@ -18,7 +18,6 @@ export const orderApi = {
   createVnpayUrl: (orderId, amount, idempotencyKey) =>
     http.post('/v1/payments/vnpay/create-url', { orderId, amount, idempotencyKey }),
   transition: (order, status, reason) => http.patch(`${admin}/${order.id}/status`, { version: order.version, status, reason }),
-  quantity: (order, productId, quantity, reason) => http.patch(`${admin}/${order.id}/items/${productId}`, { version: order.version, quantity, reason }),
 }
 
 export const orderError = error =>

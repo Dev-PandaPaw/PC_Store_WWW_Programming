@@ -1,14 +1,22 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Sparkles, ChevronLeft, ChevronRight, ShoppingCart, Cpu, Check, Zap, LoaderCircle } from 'lucide-react'
-import { getPersonalizedRecommendations, getSimilarProducts } from '../services/recommendations'
+import { Sparkles, ChevronLeft, ChevronRight, ShoppingCart, Check, Zap, LoaderCircle } from 'lucide-react'
+import { getGuestRecommendations, getPersonalizedRecommendations, getSimilarProducts } from '../services/recommendations'
 import { resolveProductImage } from '../assets/productImages'
 import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
 import { formatVND } from '../utils/cart'
+import { hasCatalogInteraction } from '../utils/catalogInteractionSession'
 import '../styles/personalized-recommendations.css'
 
-export default function PersonalizedRecommendations({
+export default function PersonalizedRecommendations(props) {
+  const { user, loading: authLoading } = useAuth() || {}
+  const accountId = user?.id || user?.email
+  if (!props.productId && (authLoading || !hasCatalogInteraction(accountId))) return null
+  return <RecommendationCarousel key={accountId || ''} {...props} user={user} />
+}
+
+function RecommendationCarousel({
   id = 'personalized-recommendations',
   eyebrow = 'AI SEMANTIC MATCH • COSINE SIMILARITY',
   title = 'Gợi ý dành riêng cho bạn',
@@ -18,42 +26,41 @@ export default function PersonalizedRecommendations({
   limit = 6,
   onAddToCart = null,
   className = '',
+  user,
 }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [addedId, setAddedId] = useState(null)
   const carouselRef = useRef(null)
   const { addItem, ready, adding, isAdding, productState, reportCartError } = useCart()
-  const { user, loading: authLoading } = useAuth() || {}
+  const isGuest = !productId && !(user?.id || user?.email)
+  const heading = isGuest ? 'Linh kiện gợi ý' : title
+  const summary = isGuest ? 'Khám phá các linh kiện trong danh mục theo mức tương đồng ngữ nghĩa.' : description
 
   useEffect(() => {
-    let isMounted = true
     setLoading(true)
+    setItems([])
+    const controller = new AbortController()
+    const { signal } = controller
 
     const fetchRecommendations = async () => {
       try {
-        let results = []
-        if (productId) {
-          results = await getSimilarProducts(productId, { limit })
-        } else {
-          results = await getPersonalizedRecommendations({ limit, context, user, authLoading })
-        }
-        if (isMounted) {
-          setItems(results || [])
-        }
+        const options = { limit, signal }
+        let results
+        if (productId) results = await getSimilarProducts(productId, options)
+        else if (isGuest) results = await getGuestRecommendations(options)
+        else results = await getPersonalizedRecommendations({ ...options, context, user })
+        if (!signal.aborted) setItems(results)
       } catch (err) {
-        if (isMounted) setItems([])
-        console.debug('[PersonalizedRecommendations] Failed to load recommendations:', err)
+        if (!signal.aborted) console.debug('[PersonalizedRecommendations] Failed to load recommendations:', err)
       } finally {
-        if (isMounted) setLoading(false)
+        if (!signal.aborted) setLoading(false)
       }
     }
 
     fetchRecommendations()
-    return () => {
-      isMounted = false
-    }
-  }, [productId, context, limit, user?.id, authLoading])
+    return () => controller.abort()
+  }, [productId, context, limit, user, isGuest])
 
   const scroll = direction => {
     if (carouselRef.current) {
@@ -84,14 +91,14 @@ export default function PersonalizedRecommendations({
   }
 
   return (
-    <section className={`ai-recommendations-section ${className}`} id={id} aria-label={title}>
+    <section className={`ai-recommendations-section ${className}`} id={id} aria-label={heading}>
       <div className="ai-recommendations__head">
         <div>
           <div className="ai-recommendations__eyebrow">
             <Sparkles size={13} /> {eyebrow}
           </div>
-          <h2 className="ai-recommendations__title">{title}</h2>
-          {description && <p className="ai-recommendations__desc">{description}</p>}
+          <h2 className="ai-recommendations__title">{heading}</h2>
+          {summary && <p className="ai-recommendations__desc">{summary}</p>}
         </div>
 
         <div className="ai-recommendations__controls">
@@ -174,7 +181,7 @@ export default function PersonalizedRecommendations({
                           <span />
                         )}
                         <span className={`ai-rec-card__match-badge ${badgeClass}`}>
-                          <Zap size={11} /> Phù hợp {percent}%
+                          <Zap size={11} /> {isGuest ? 'Tương đồng' : 'Phù hợp'} {percent}%
                         </span>
                       </div>
 

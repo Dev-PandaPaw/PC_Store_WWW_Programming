@@ -11,7 +11,7 @@ import { useCatalog } from '../contexts/catalogContextStore'
 import ProductStock from '../components/ProductStock'
 import AddQuantitySelector from '../components/AddQuantitySelector'
 import Breadcrumbs from '../components/Breadcrumbs'
-import { useProductViewTracker } from '../hooks/useUserTracker'
+import { useCatalogInteraction, useProductViewTracker } from '../hooks/useUserTracker'
 
 export default function ProductDetailPage() {
   const { findProduct, productsInCategory, loading } = useCatalog()
@@ -23,6 +23,7 @@ export default function ProductDetailPage() {
 
   // Theo doi hanh vi xem chi tiet san pham va dwell time (User Tracking)
   useProductViewTracker(product)
+  useCatalogInteraction(product?.id)
   useEffect(() => {
     document.title = product
       ? `${product.name} | PixelCore`
