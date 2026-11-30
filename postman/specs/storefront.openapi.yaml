@@ -4,6 +4,81 @@ info:
   version: 1.1.0
   description: Database-backed public catalog. Product images are logical keys resolved by the frontend asset bundle.
 paths:
+  /api/catalog/showroom/parts:
+    get:
+      operationId: listShowroomParts
+      summary: Read active catalog parts and available 3D dimensions
+      description: Public. Returns store products and manufacturer reference models in the eight desktop component groups. Missing dimensions are omitted and approximated by the viewer.
+      responses:
+        '200':
+          description: Store products and showroom reference models
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [product, dimensions]
+                  properties:
+                    product:
+                      type: object
+                      required: [id, slug, name, category, price, stockOnHand]
+                      properties:
+                        id: { type: string, format: uuid }
+                        slug: { type: string }
+                        name: { type: string }
+                        category: { type: string, enum: [case, mainboard, cpu, ram, storage, vga, psu, cooling] }
+                        price: { type: integer, format: int64 }
+                        stockOnHand: { type: integer }
+                        image: { type: string, nullable: true }
+                    dimensions:
+                      type: object
+                      additionalProperties: true
+                    manufacturerSource:
+                      type: string
+                      format: uri
+                      nullable: true
+                      description: Source URL for a showroom-only model. Its zero price and stock indicate that it has no store listing.
+  /api/catalog/showroom/compatibility:
+    get:
+      operationId: checkShowroomBuild
+      summary: Check selected catalog IDs against the existing build rules
+      description: Public and read-only. Accepts both store and showroom reference IDs. A compatible result is scoped to the reported rules. Stock warnings apply to store products.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 8
+            uniqueItems: true
+            items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Current catalog compatibility report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, missingSlots, checks]
+                properties:
+                  status: { type: string, enum: [compatible, incomplete, incompatible, warning, unknown] }
+                  missingSlots: { type: array, items: { type: string } }
+                  conflict: { type: string, nullable: true }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, status, detail]
+                      properties:
+                        label: { type: string }
+                        status: { type: string, enum: [passed, needs_verification] }
+                        detail: { type: string }
+        '400': { description: Invalid IDs, repeated category or unsupported component group }
+        '404': { description: A requested product is missing }
   /api/v1/cart/merge:
     post:
       operationId: mergeGuestCart

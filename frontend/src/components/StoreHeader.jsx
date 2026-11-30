@@ -22,11 +22,13 @@ const navigation = [
     icon: 'grid',
   },
   { label: 'Góc kiến thức', to: '/blog', icon: 'book' },
+  { label: 'Build PC 3D', to: '/build-pc/3d', icon: 'cube' },
   { label: 'Tư vấn cấu hình', to: '/advisory', icon: 'tools' },
 ]
 
 function HeaderIcon({ name, className = '' }) {
   const paths = {
+    cube: <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 18v-9m-8-4.5 8 4.5 8-4.5" />,
     search: (
       <>
         <circle cx="10.5" cy="10.5" r="6.5" />

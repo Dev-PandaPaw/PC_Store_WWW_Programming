@@ -69,30 +69,35 @@ public final class BuildCompatibility {
 
     /** Also used while enumerating partial builds: absent fields do not assert incompatibility. */
     public static boolean valid(List<Item> items) {
+        return firstConflict(items) == null;
+    }
+
+    /** First known conflict, including conflicts in a partially selected configuration. */
+    public static String firstConflict(List<Item> items) {
         Item cpu=item(items,"cpu"),board=item(items,"mainboard"),ram=item(items,"ram"),gpu=item(items,"vga"),
                 psu=item(items,"psu"),pcCase=item(items,"case"),cooler=item(items,"cooling"),ssd=item(items,"storage");
-        if(different(socket(cpu),socket(board)) || different(memory(board),memory(ram))) return false;
-        if(unsupported(board,"supported_cpu_families",text(cpu,"family")) || unsupported(cpu,"supported_memory_types",memory(ram))) return false;
+        if(different(socket(cpu),socket(board)) || different(memory(board),memory(ram))) return "CPU socket hoặc chuẩn RAM mainboard không khớp.";
+        if(unsupported(board,"supported_cpu_families",text(cpu,"family")) || unsupported(cpu,"supported_memory_types",memory(ram))) return "Dòng CPU hoặc chuẩn RAM chưa được nền tảng hỗ trợ.";
         if(different(text(board,"memory_form_factor"),text(ram,"form_factor"))
-                || greater(ram,"capacity_gb",board,"max_memory_gb") || greater(ram,"module_count",board,"dimm_slots")) return false;
+                || greater(ram,"capacity_gb",board,"max_memory_gb") || greater(ram,"module_count",board,"dimm_slots")) return "Kích thước, dung lượng hoặc số thanh RAM vượt giới hạn.";
         if(greater(gpu,"recommended_psu_w",psu,"wattage_w") || greater(gpu,"pcie_8pin_count",psu,"pcie_8pin_count")
                 || greater(gpu,"pcie_16pin_count",psu,"pcie_16pin_count") || greater(board,"eps_8pin_count",psu,"eps_8pin_count")
-                || greater(board,"atx_24pin_count",psu,"atx_24pin_count")) return false;
-        if(greater(gpu,"length_mm",pcCase,"max_gpu_length_mm") || greater(psu,"length_mm",pcCase,"max_psu_length_mm")) return false;
+                || greater(board,"atx_24pin_count",psu,"atx_24pin_count")) return "Nguồn chưa đáp ứng công suất hoặc đầu cấp điện.";
+        if(greater(gpu,"length_mm",pcCase,"max_gpu_length_mm") || greater(psu,"length_mm",pcCase,"max_psu_length_mm")) return "GPU hoặc PSU dài hơn khoảng trống của vỏ.";
         if(unsupported(pcCase,"supported_motherboard_form_factors",text(board,"form_factor"))
-                || unsupported(pcCase,"supported_psu_form_factors",text(psu,"form_factor"))) return false;
+                || unsupported(pcCase,"supported_psu_form_factors",text(psu,"form_factor"))) return "Vỏ không hỗ trợ khổ mainboard hoặc nguồn này.";
         if(greater(cooler,"height_mm",pcCase,"max_cooler_height_mm")
                 || greater(cpu,"max_power_w",cooler,"max_tdp_w")
-                || unsupported(cooler,"supported_sockets",socket(cpu))) return false;
-        if(!Boolean.TRUE.equals(raw(cooler,"ram_clearance_unrestricted")) && greater(ram,"height_mm",cooler,"ram_clearance_mm")) return false;
+                || unsupported(cooler,"supported_sockets",socket(cpu))) return "Tản CPU vượt giới hạn chiều cao, công suất hoặc socket.";
+        if(!Boolean.TRUE.equals(raw(cooler,"ram_clearance_unrestricted")) && greater(ram,"height_mm",cooler,"ram_clearance_mm")) return "Tản CPU không đủ khoảng trống cho RAM.";
         Double radiator=number(cooler,"radiator_size_mm");
-        if(radiator!=null && unsupported(pcCase,"supported_radiator_sizes_mm",String.valueOf(radiator.intValue()))) return false;
-        if(unsupported(board,"storage_interfaces",text(ssd,"interface"))) return false;
+        if(radiator!=null && unsupported(pcCase,"supported_radiator_sizes_mm",String.valueOf(radiator.intValue()))) return "Vỏ không hỗ trợ kích thước radiator này.";
+        if(unsupported(board,"storage_interfaces",text(ssd,"interface"))) return "Mainboard không hỗ trợ chuẩn kết nối ổ lưu trữ.";
         if("NVME".equals(text(ssd,"interface"))) {
-            if(unsupported(board,"m2_form_factors",text(ssd,"m2_form_factor"))) return false;
-            Double count=number(board,"m2_slots");if(count!=null && count<1) return false;
+            if(unsupported(board,"m2_form_factors",text(ssd,"m2_form_factor"))) return "Kích thước ổ M.2 không được hỗ trợ.";
+            Double count=number(board,"m2_slots");if(count!=null && count<1) return "Mainboard không còn khe M.2 phù hợp.";
         }
-        return true;
+        return null;
     }
     private static Field f(Item i,String key) { return new Field(i,key); }
     private static Field mem(Item i) { return f(i,text(i,"memory_type")!=null?"memory_type":"ram_type"); }

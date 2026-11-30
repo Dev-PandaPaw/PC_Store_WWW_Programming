@@ -193,7 +193,7 @@
 .ai-build__total{text-align:right;flex-shrink:0}
 .ai-build__total strong{display:block;font-size:22px;color:#08748b;line-height:1.4}
 .ai-build__total span{font-size:11px;color:#56748b}
-.ai-build__toolbar{display:flex;gap:4px;padding:10px 16px;border-bottom:1px solid #e4edf3}
+.ai-build__toolbar{display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px;border-bottom:1px solid #e4edf3}
 .ai-build__toolbar button{display:flex;align-items:center;gap:7px;padding:9px 12px;border:0;border-radius:6px;background:transparent;color:#5b7489;font-size:12px;cursor:pointer}
 .ai-build__toolbar button.is-active{background:#e7f5fa;color:#006f86;font-weight:600}
 .ai-build__toolbar button:focus-visible,.ai-build a:focus-visible,.ai-build button:focus-visible{outline:2px solid #008da7;outline-offset:2px}
@@ -298,3 +298,5 @@
   .ai-attachment__part>label:first-child{flex-basis:100%}.ai-attachment__part>label{flex-basis:85px}
   .ai-composer__meta{gap:10px}.ai-composer__meta>span:first-child{font-size:8px;line-height:1.5}
 }
+.ai-build__showroom { display: inline-flex; align-items: center; gap: 5px; align-self: center; padding: 8px 4px; color: #087693; font-size: 12px; font-weight: 650; }
+.ai-build__showroom:hover { text-decoration: underline; }

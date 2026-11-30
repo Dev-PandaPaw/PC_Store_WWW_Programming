@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
@@ -82,7 +83,8 @@ export default function PcBuildPage() {
     <Breadcrumbs items={[{ label: 'Giỏ hàng', to: '/cart' }, { label: 'Build PC' }]} />
     <header><p className="section-eyebrow">HOÀN THIỆN GÓC MÁY CỦA BẠN</p>
       <h1>Build PC theo ngân sách</h1>
-      <p>Giữ các món đang chọn, tìm phần còn thiếu và xem kỹ trước khi cập nhật giỏ.</p></header>
+      <p>Giữ các món đang chọn, tìm phần còn thiếu và xem kỹ trước khi cập nhật giỏ.</p>
+      <Link className="store-button" to="/build-pc/3d">Mở showroom Build PC 3D</Link></header>
     {message && <p role="alert" className="pc-build-message">{message}</p>}
     <form className="pc-build-form" onSubmit={submit}>
       <label>Ngân sách toàn bộ cấu hình (VND)<input type="number" min="0" step="1" required

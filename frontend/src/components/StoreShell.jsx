@@ -8,6 +8,7 @@ import { CatalogBoundary } from '../contexts/CatalogContext'
 export default function StoreShell() {
   const { pathname } = useLocation()
   const isAiChat = ['/advisory', '/advisory/ai'].includes(pathname.replace(/\/$/, ''))
+  const isShowroom = pathname.replace(/\/$/, '') === '/build-pc/3d'
   const pageBreadcrumbs = {
     '/login': [{ label: 'Đăng nhập' }],
     '/register': [{ label: 'Đăng ký' }],
@@ -17,7 +18,7 @@ export default function StoreShell() {
   }[pathname.replace(/\/$/, '')]
 
   return (
-    <div className={`app-shell${isAiChat ? ' app-shell--ai' : ''}`}>
+    <div className={`app-shell${isAiChat ? ' app-shell--ai' : ''}${isShowroom ? ' app-shell--showroom' : ''}`}>
       <StoreHeader />
 
       <main className={`main-content${pathname === '/' ? ' main-content--home' : ''}${pathname.startsWith('/blog/') ? ' main-content--article' : ''}`}>

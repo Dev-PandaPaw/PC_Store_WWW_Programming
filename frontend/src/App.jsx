@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import StoreShell from "./components/StoreShell";
 import AdminShell from "./components/AdminShell";
@@ -28,6 +28,7 @@ import OrdersPage from "./pages/OrdersPage";
 import RequireLogin from "./components/RequireLogin";
 
 import TopProgressBar from "./components/TopProgressBar";
+const BuildShowroomPage = lazy(() => import("./pages/BuildShowroomPage"));
 
 export default function App() {
   const { pathname } = useLocation();
@@ -52,6 +53,7 @@ export default function App() {
           />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/build-pc" element={<PcBuildPage />} />
+          <Route path="/build-pc/3d" element={<Suspense fallback={<p role="status">Đang mở showroom…</p>}><BuildShowroomPage /></Suspense>} />
           <Route
             path="/checkout"
             element={

@@ -1,0 +1,27 @@
+$kind: http-request
+name: Read showroom parts
+url: "{{baseUrl}}/api/catalog/showroom/parts"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+order: 1010
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('the public showroom reads all eight component groups', () => {
+        pm.response.to.have.status(200);
+        const parts = pm.response.json();
+        pm.expect(new Set(parts.map(row => row.product.category)).size).to.equal(8);
+        pm.expect(parts.every(row => row.dimensions && typeof row.dimensions === 'object')).to.equal(true);
+      });
+      pm.test('reference models are marked by a manufacturer source and have no price or stock', () => {
+        const parts = pm.response.json();
+        const references = parts.filter(row => row.manufacturerSource);
+        pm.expect(references.length).to.be.above(0);
+        pm.expect(references.every(row =>
+          row.manufacturerSource.startsWith('https://') && row.product.price === 0 && row.product.stockOnHand === 0
+        )).to.equal(true);
+        pm.expect(parts.filter(row => !row.manufacturerSource).every(row => row.product.price > 0)).to.equal(true);
+      });

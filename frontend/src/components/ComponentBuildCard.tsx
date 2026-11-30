@@ -14,6 +14,9 @@ export default function ComponentBuildCard({build, products}: {build: ComponentB
   })
   if (build.status === 'no_match' || !items.length) return null
   const pcCase = items.find(item => item.category === 'case')
+  const showroomUrl = '/build-pc/3d?' + new URLSearchParams({
+    parts: items.map(item => item.product.slug).join(','),
+  })
   const pending = build.checks.filter(check => check.status !== 'passed').length
   return <section className="ai-build" aria-label="Cấu hình PC từ linh kiện rời">
     <header className="ai-build__header">
@@ -23,6 +26,7 @@ export default function ComponentBuildCard({build, products}: {build: ComponentB
     <div className="ai-build__toolbar" role="group" aria-label="Cách xem cấu hình">
       <button type="button" className={!preview?'is-active':''} aria-pressed={!preview} onClick={()=>setPreview(false)}><List size={16}/>Danh sách linh kiện</button>
       <button type="button" className={preview?'is-active':''} aria-pressed={preview} onClick={()=>setPreview(true)}><Image size={16}/>Xem ảnh cấu hình</button>
+      <Link className="ai-build__showroom" to={showroomUrl}>Xem trong showroom 3D <ArrowUpRight size={14}/></Link>
     </div>
     {preview && <figure className="ai-build__preview">
       <div className="ai-build__composition">

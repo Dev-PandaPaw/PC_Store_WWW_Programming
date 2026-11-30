@@ -1,0 +1,102 @@
+[
+  {
+    "slug": "nzxt-h5-flow-2024-black", "category": "case", "brand": "NZXT", "name": "NZXT H5 Flow (2024) Black",
+    "source": "https://support.nzxt.com/hc/en-us/articles/40225168535451-H5-Flow-2024-Specs",
+    "facts": {"color":"Black","length_mm":430,"width_mm":225,"height_mm":465,"max_gpu_length_mm":410,"max_cooler_height_mm":170,"max_psu_length_mm":200,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[120,140,240,280,360]}
+  },
+  {
+    "slug": "nzxt-h5-flow-rgb-2024-white", "category": "case", "brand": "NZXT", "name": "NZXT H5 Flow RGB (2024) White",
+    "source": "https://support.nzxt.com/hc/en-us/articles/40225168535451-H5-Flow-2024-Specs",
+    "facts": {"color":"White","length_mm":430,"width_mm":225,"height_mm":465,"max_gpu_length_mm":410,"max_cooler_height_mm":170,"max_psu_length_mm":200,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[120,140,240,280,360]}
+  },
+  {
+    "slug": "fractal-north-charcoal-tg", "category": "case", "brand": "Fractal Design", "name": "Fractal Design North Charcoal Black TG",
+    "source": "https://assets.fractal-design.com/files/uxzbxy2o/production/23a01a08f4b1cecd7b3efda20f85d8dcee09d891.pdf",
+    "facts": {"color":"Black","length_mm":447,"width_mm":215,"height_mm":469,"max_gpu_length_mm":355,"max_cooler_height_mm":170,"max_psu_length_mm":255,"supported_motherboard_form_factors":["ATX","MATX","ITX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[120,140,240,280,360]}
+  },
+  {
+    "slug": "lian-li-lancool-216-rgb-black", "category": "case", "brand": "Lian Li", "name": "Lian Li LANCOOL 216 RGB Black",
+    "source": "https://lian-li.com/product/lancool-216/",
+    "facts": {"color":"Black","length_mm":480.9,"width_mm":235,"height_mm":491.7,"max_gpu_length_mm":392,"max_cooler_height_mm":180.5,"max_psu_length_mm":220,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[240,280,360]}
+  },
+  {
+    "slug": "lian-li-lancool-216-rgb-white", "category": "case", "brand": "Lian Li", "name": "Lian Li LANCOOL 216 RGB White",
+    "source": "https://lian-li.com/product/lancool-216/",
+    "facts": {"color":"White","length_mm":480.9,"width_mm":235,"height_mm":491.7,"max_gpu_length_mm":392,"max_cooler_height_mm":180.5,"max_psu_length_mm":220,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[240,280,360]}
+  },
+  {
+    "slug": "lian-li-o11d-evo-rgb-black", "category": "case", "brand": "Lian Li", "name": "Lian Li O11 Dynamic EVO RGB Black",
+    "source": "https://lian-li.com/product/o11d-evo-rgb/",
+    "facts": {"color":"Black","length_mm":478,"width_mm":290,"height_mm":471,"max_gpu_length_mm":455.7,"max_cooler_height_mm":167,"max_psu_length_mm":220,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[240,280,360,420]}
+  },
+  {
+    "slug": "lian-li-o11d-evo-rgb-white", "category": "case", "brand": "Lian Li", "name": "Lian Li O11 Dynamic EVO RGB White",
+    "source": "https://lian-li.com/product/o11d-evo-rgb/",
+    "facts": {"color":"White","length_mm":478,"width_mm":290,"height_mm":471,"max_gpu_length_mm":455.7,"max_cooler_height_mm":167,"max_psu_length_mm":220,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[240,280,360,420]}
+  },
+  {
+    "slug": "phanteks-xt-view-black", "category": "case", "brand": "Phanteks", "name": "Phanteks XT View D-RGB Black",
+    "source": "https://phanteks.com/product/xt-view-black/",
+    "facts": {"color":"Black","length_mm":440,"width_mm":230,"height_mm":500,"max_gpu_length_mm":415,"max_cooler_height_mm":184,"max_psu_length_mm":270,"supported_motherboard_form_factors":["ATX","MATX","ITX","EATX"],"supported_psu_form_factors":["ATX"],"supported_radiator_sizes_mm":[120,240,360]}
+  },
+  {
+    "slug": "amd-ryzen-5-9600x", "category": "cpu", "brand": "AMD", "name": "AMD Ryzen 5 9600X",
+    "source": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-5-9600x.html",
+    "facts": {"socket":"AM5","family":"Ryzen 9000","supported_memory_types":["DDR5"],"cores":6,"threads":12,"tdp_w":65}
+  },
+  {
+    "slug": "amd-ryzen-7-9800x3d", "category": "cpu", "brand": "AMD", "name": "AMD Ryzen 7 9800X3D",
+    "source": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-7-9800x3D.html",
+    "facts": {"socket":"AM5","family":"Ryzen 9000","supported_memory_types":["DDR5"],"cores":8,"threads":16,"tdp_w":120}
+  },
+  {
+    "slug": "msi-b850-gaming-plus-wifi", "category": "mainboard", "brand": "MSI", "name": "MSI B850 GAMING PLUS WIFI",
+    "source": "https://www.msi.com/Motherboard/B850-GAMING-PLUS-WIFI/Specification",
+    "facts": {"socket":"AM5","supported_cpu_families":["Ryzen 7000","Ryzen 8000","Ryzen 9000"],"form_factor":"ATX","memory_type":"DDR5","memory_form_factor":"UDIMM","dimm_slots":4,"max_memory_gb":256,"eps_8pin_count":2,"atx_24pin_count":1,"m2_slots":3,"m2_form_factors":["2260","2280","22110"],"storage_interfaces":["NVME","SATA"]}
+  },
+  {
+    "slug": "kingston-fury-beast-rgb-32gb-ddr5-6000", "category": "ram", "brand": "Kingston", "name": "Kingston FURY Beast RGB 32GB (2×16GB) DDR5-6000",
+    "source": "https://www.kingston.com/datasheets/KF560C36BBEAK2-32.pdf",
+    "facts": {"capacity_gb":32,"module_count":2,"memory_type":"DDR5","form_factor":"UDIMM","height_mm":42.23,"speed_mts":6000}
+  },
+  {
+    "slug": "wd-black-sn850x-2tb", "category": "storage", "brand": "WD_BLACK", "name": "WD_BLACK SN850X 2TB NVMe",
+    "source": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850x-nvme-ssd.pdf",
+    "facts": {"capacity_gb":2000,"interface":"NVME","m2_form_factor":"2280","length_mm":80,"pcie_generation":4}
+  },
+  {
+    "slug": "sapphire-pulse-rx-9070-xt", "category": "vga", "brand": "Sapphire", "name": "Sapphire PULSE Radeon RX 9070 XT 16GB",
+    "source": "https://www.sapphiretech.com/en/consumer/pulse-radeon-rx-9070-xt-16g-gddr6",
+    "facts": {"length_mm":320,"width_mm":120.25,"thickness_mm":61.6,"fan_count":3,"vram_gb":16,"recommended_psu_w":750,"pcie_8pin_count":2,"pcie_16pin_count":0}
+  },
+  {
+    "slug": "sapphire-pure-rx-9070-xt", "category": "vga", "brand": "Sapphire", "name": "Sapphire PURE Radeon RX 9070 XT OC 16GB White",
+    "source": "https://www.sapphiretech.com/en/consumer/pure-radeon-rx-9070-xt-16g-gddr6",
+    "facts": {"length_mm":320,"width_mm":120.25,"thickness_mm":61.6,"fan_count":3,"vram_gb":16,"recommended_psu_w":750,"pcie_8pin_count":2,"pcie_16pin_count":0}
+  },
+  {
+    "slug": "msi-rtx-5070-ti-ventus-3x-oc", "category": "vga", "brand": "MSI", "name": "MSI GeForce RTX 5070 Ti VENTUS 3X OC 16GB",
+    "source": "https://my.msi.com/Graphics-Card/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC/Specification",
+    "facts": {"length_mm":303,"width_mm":121,"thickness_mm":49,"fan_count":3,"vram_gb":16,"recommended_psu_w":750,"pcie_8pin_count":0,"pcie_16pin_count":1}
+  },
+  {
+    "slug": "corsair-rm1000x-2024", "category": "psu", "brand": "Corsair", "name": "Corsair RM1000x (2024) 1000W ATX 3.1",
+    "source": "https://www.corsair.com/us/en/p/psu/cp-9020271-na/rmx-series-rm1000x-fully-modular-power-supply-cp-9020271-na",
+    "facts": {"form_factor":"ATX","length_mm":160,"wattage_w":1000,"atx_24pin_count":1,"eps_8pin_count":2,"pcie_8pin_count":4,"pcie_16pin_count":1}
+  },
+  {
+    "slug": "noctua-nh-u12a", "category": "cooling", "brand": "Noctua", "name": "Noctua NH-U12A",
+    "source": "https://www.noctua.at/en/products/nh-u12a/specifications",
+    "facts": {"cooler_type":"AIR","height_mm":158,"fan_size_mm":120,"fan_count":2,"supported_sockets":["AM4","AM5","LGA1851","LGA1700","LGA1200","LGA1150","LGA1151","LGA1155","LGA1156"],"ram_clearance_unrestricted":true}
+  },
+  {
+    "slug": "arctic-liquid-freezer-iii-240-argb-black", "category": "cooling", "brand": "ARCTIC", "name": "ARCTIC Liquid Freezer III 240 A-RGB Black",
+    "source": "https://www.arctic.de/en/Liquid-Freezer-III-240-A-RGB-Black/ACFRE00142A",
+    "facts": {"color":"Black","cooler_type":"AIO","radiator_size_mm":240,"length_mm":277,"width_mm":120,"thickness_mm":38,"fan_size_mm":120,"fan_count":2,"supported_sockets":["AM4","AM5","LGA1700","LGA1851"]}
+  },
+  {
+    "slug": "arctic-liquid-freezer-iii-240-argb-white", "category": "cooling", "brand": "ARCTIC", "name": "ARCTIC Liquid Freezer III 240 A-RGB White",
+    "source": "https://www.arctic.de/Liquid-Freezer-III-240-A-RGB-White/ACFRE00150A",
+    "facts": {"color":"White","cooler_type":"AIO","radiator_size_mm":240,"length_mm":277,"width_mm":120,"thickness_mm":38,"fan_size_mm":120,"fan_count":2,"supported_sockets":["AM4","AM5","LGA1700","LGA1851"]}
+  }
+]
