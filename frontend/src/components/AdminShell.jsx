@@ -73,6 +73,12 @@ export default function AdminShell() {
               Tài khoản
             </NavLink>
             <NavLink
+              to="/admin/blog"
+              className={({ isActive }) => (isActive ? "is-active" : "")}
+            >
+              Bài viết
+            </NavLink>
+            <NavLink
               to="/admin/vectors"
               className={({ isActive }) => (isActive ? "is-active" : "")}
             >

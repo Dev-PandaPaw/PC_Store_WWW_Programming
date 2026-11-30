@@ -1,0 +1,775 @@
+[
+  {
+    "slug": "chon-cpu-va-gpu-cho-pc-gaming",
+    "title": "Chọn CPU và GPU: cân bằng trước, nâng cấp sau",
+    "excerpt": "Bắt đầu từ tựa game, màn hình và ngân sách để chọn bộ đôi xử lý phù hợp.",
+    "category": "Cấu hình",
+    "imageCategory": "pc-gaming",
+    "readMinutes": 5,
+    "date": "2026-10-25",
+    "intro": "Một dàn PC hợp lý không nhất thiết có linh kiện đắt nhất. Điều đáng quan tâm là các bộ phận có cùng phục vụ tốt nhu cầu của bạn hay không. Trước khi chọn model, hãy viết ra ba điều: bạn dùng máy để làm gì, đang có màn hình nào và tổng ngân sách bao nhiêu.",
+    "takeaway": "Chọn trải nghiệm bạn muốn có, rồi mới chọn tên linh kiện.",
+    "sections": [
+      {
+        "heading": "Bắt đầu từ trò chơi và màn hình",
+        "paragraphs": [
+          "Một người chơi game thi đấu ở mức thiết lập gọn nhẹ có ưu tiên khác với người muốn ngắm đồ họa trong các trò chơi thế giới mở. Hãy chọn vài tựa game bạn thực sự chơi, ghi lại độ phân giải và mức khung hình mong muốn. Đó là căn cứ hữu ích hơn một bảng xếp hạng linh kiện chung.",
+          "Nếu đã có màn hình, hãy xem độ phân giải, tần số quét và cổng kết nối của nó. Nếu chưa có, nên dự trù màn hình ngay trong ngân sách. Đầu tư toàn bộ vào thùng máy rồi phải giảm mạnh chất lượng phần hiển thị sẽ khiến trải nghiệm khó cân đối."
+        ]
+      },
+      {
+        "heading": "Hiểu công việc của CPU và GPU",
+        "paragraphs": [
+          "CPU xử lý nhiều công việc của trò chơi và hệ thống, còn GPU đảm nhiệm phần lớn quá trình dựng hình. Khi một bộ phận không theo kịp phần còn lại, hiệu năng tổng thể có thể bị giới hạn. Intel cũng nhấn mạnh rằng mức cân bằng còn phụ thuộc từng trò chơi và thiết lập sử dụng.",
+          "Vì vậy, đừng xem một con số “nghẽn cổ chai” trên mạng như kết luận cho mọi tình huống. Hãy tìm bài đo đúng cặp CPU, GPU và độ phân giải dự định dùng. So sánh các tình huống gần với cách bạn sử dụng máy sẽ có giá trị hơn so sánh tên phân khúc."
+        ]
+      },
+      {
+        "heading": "Chừa chỗ cho các phần ít được chú ý",
+        "paragraphs": [
+          "RAM, SSD, nguồn và tản nhiệt vẫn là những khoản cần tính đủ. Một cấu hình chỉ đẹp ở cặp CPU/GPU nhưng thiếu không gian lưu trữ hay không phù hợp với vỏ case sẽ tạo ra nhiều việc phải giải quyết sau khi mua.",
+          "Hãy chia bảng dự toán thành thùng máy, màn hình và thiết bị điều khiển. Sau đó kiểm tra lại từng bộ phận trong thùng máy. Nếu vượt ngân sách, điều chỉnh mục tiêu trải nghiệm hoặc một vài lựa chọn thay vì tự động cắt các khoản hỗ trợ hệ thống."
+        ],
+        "bullets": [
+          "Kiểm tra socket CPU và nền tảng mainboard.",
+          "Đối chiếu loại RAM, kích thước GPU và giới hạn của case.",
+          "Xem yêu cầu nguồn điện từ hãng GPU.",
+          "Dự trù cả màn hình, bàn phím và chuột nếu chưa có."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "pc-gaming",
+      "cpu",
+      "vga"
+    ],
+    "sources": [
+      {
+        "name": "Intel — What Is Bottlenecking My PC?",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/what-is-bottlenecking-my-pc.html"
+      },
+      {
+        "name": "Intel — How to Build a Gaming PC",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/how-to-build-a-gaming-pc.html"
+      }
+    ]
+  },
+  {
+    "slug": "tan-nhiet-khi-hay-tan-nhiet-nuoc-aio",
+    "title": "Tản nhiệt khí hay AIO: chọn theo bộ máy của bạn",
+    "excerpt": "Một bộ tản phù hợp bắt đầu từ CPU, không gian case và cách bạn sử dụng máy.",
+    "category": "Tản nhiệt",
+    "imageCategory": "cooling",
+    "readMinutes": 5,
+    "date": "2026-10-25",
+    "intro": "Đứng giữa một bộ tản khí lớn và một AIO có radiator, bạn có thể dễ bị thu hút bởi hình thức trước. Cách chọn thực tế hơn là bắt đầu từ CPU cần làm mát, thời gian làm việc ở tải cao và không gian lắp đặt trong case.",
+    "takeaway": "Khả năng lắp vừa và phù hợp với tải sử dụng quan trọng hơn số đèn RGB.",
+    "sections": [
+      {
+        "heading": "Tản khí: cấu tạo đơn giản, dễ chăm sóc",
+        "paragraphs": [
+          "Tản khí dùng khối kim loại, ống dẫn nhiệt và quạt để đưa nhiệt khỏi CPU. Cấu trúc không có bơm là một điểm thuận lợi khi bạn ưu tiên sự đơn giản và khả năng bảo trì. Noctua lưu ý rằng quạt của tản khí có thể thay thế khi cần.",
+          "Trong một cấu hình sử dụng hằng ngày, hãy xem chiều cao tản mà case cho phép và khoảng hở với RAM. Đừng chỉ nhìn kích thước quạt: một khối tản vừa socket nhưng vướng thanh RAM cao vẫn có thể làm kế hoạch lắp ráp trở nên khó khăn."
+        ]
+      },
+      {
+        "heading": "AIO: cần lên kế hoạch chỗ đặt radiator",
+        "paragraphs": [
+          "AIO có thêm bơm, ống dẫn và radiator. Các mẫu radiator lớn có thể đáp ứng tải nhiệt cao, nhưng hiệu quả thực tế còn liên quan mẫu tản, luồng khí và cách bố trí case. Theo Noctua, vị trí radiator cũng có thể ảnh hưởng đến luồng nhiệt trong hệ thống.",
+          "Hãy kiểm tra đúng kích thước radiator được case hỗ trợ ở nóc hoặc mặt trước. Chừa không gian cho quạt, mainboard và đường ống. Con số “hỗ trợ 360 mm” trên case chưa đủ để kết luận mọi bộ tản 360 mm đều lắp thuận lợi cùng các linh kiện khác."
+        ]
+      },
+      {
+        "heading": "Chọn theo ưu tiên sử dụng",
+        "paragraphs": [
+          "Nếu muốn một bộ máy dễ chăm sóc, bắt đầu bằng một tản khí phù hợp là hướng đáng cân nhắc. Nếu dành nhiều thời gian cho công việc nặng hoặc muốn bố cục trong case thoáng quanh socket, bạn có thể đưa AIO vào danh sách so sánh.",
+          "Dù chọn loại nào, hãy hoàn tất bảng kiểm tương thích trước khi mua. Lắp đặt đúng hướng dẫn và bố trí luồng khí hợp lý giúp bạn tận dụng thiết bị đã chọn. Nếu chưa tự tin, nên nhờ người có kinh nghiệm đối chiếu case, mainboard và bộ gá."
+        ],
+        "bullets": [
+          "Đúng socket và có bộ gá đi kèm.",
+          "Lắp vừa case, không vướng RAM hoặc GPU.",
+          "Đủ cổng cắm và bộ điều khiển quạt cần thiết.",
+          "Có hướng dẫn lắp đặt rõ ràng cho đúng model."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "cooling",
+      "case",
+      "psu"
+    ],
+    "sources": [
+      {
+        "name": "Noctua — Air cooling or water cooling?",
+        "url": "https://www.noctua.at/cn/expertise/guides/air-cooling-or-water-cooling-which-one-to-choose"
+      },
+      {
+        "name": "Noctua — CPU cooler buying guide",
+        "url": "https://www.noctua.at/en/cpu-cooler-buying-guide"
+      }
+    ]
+  },
+  {
+    "slug": "chon-ram-va-ssd-khi-nang-cap-pc",
+    "title": "Nâng cấp RAM và SSD: kiểm tra đúng trước khi mua",
+    "excerpt": "Phân biệt dung lượng, chuẩn kết nối và khả năng tương thích để nâng cấp gọn gàng.",
+    "category": "Nâng cấp",
+    "imageCategory": "storage",
+    "readMinutes": 5,
+    "date": "2026-10-25",
+    "intro": "Máy chậm khi mở nhiều ứng dụng và máy thiếu chỗ lưu game là hai vấn đề khác nhau. RAM và SSD có thể cùng nằm trong danh sách nâng cấp, nhưng bạn sẽ chọn tốt hơn nếu xác định việc nào đang khiến mình khó chịu nhất.",
+    "takeaway": "Ghi lại model mainboard và linh kiện đang dùng trước khi chọn bộ nhớ mới.",
+    "sections": [
+      {
+        "heading": "RAM: đúng thế hệ, đúng cách bố trí",
+        "paragraphs": [
+          "Trước tiên, xem máy đang dùng DDR4 hay DDR5 và mainboard hỗ trợ loại nào. Không chọn RAM chỉ dựa trên dung lượng hoặc tốc độ quảng cáo. Số khe cắm, CPU và hướng dẫn của mainboard đều cần được đối chiếu.",
+          "Kingston giải thích rằng các hệ thống dual-channel thường sử dụng cặp module giống nhau để tối ưu băng thông. Khi muốn tăng dung lượng, hãy xem hướng dẫn bố trí khe của đúng mainboard. Trộn nhiều bộ kit không tự động bảo đảm giữ được tốc độ hoặc mức ổn định mong muốn."
+        ]
+      },
+      {
+        "heading": "SSD: M.2 là kiểu dáng, NVMe là một phần khác",
+        "paragraphs": [
+          "Thấy một thanh SSD M.2 không có nghĩa là đã xác định được toàn bộ chuẩn kết nối của nó. Kingston nêu rõ M.2 có thể đi cùng giao tiếp SATA hoặc PCIe. Bởi vậy, cần kiểm tra cả chuẩn được khe cắm hỗ trợ và chiều dài module.",
+          "Với SSD NVMe, hãy đối chiếu thế hệ PCIe và cách mainboard phân chia tài nguyên cho từng khe. Một số khe M.2 chia sẻ đường kết nối với thiết bị khác. Sách hướng dẫn mainboard là nơi nên xem trước khi quyết định lắp thêm ổ."
+        ]
+      },
+      {
+        "heading": "Chọn dung lượng theo dữ liệu thực tế",
+        "paragraphs": [
+          "Hãy mở danh sách game, phần mềm và thư mục công việc để ước lượng dung lượng cần có. Nếu chỉ nhìn tốc độ đọc tuần tự, bạn có thể bỏ qua việc mình đang cần thêm không gian lưu trữ hơn là một mức thông số cao hơn.",
+          "Trước khi chuyển dữ liệu, hãy sao lưu những tệp quan trọng sang một nơi riêng. Sau khi lắp, kiểm tra máy đã nhận đúng dung lượng và thiết bị chưa. Giữ lại thông tin model, ngày mua và hướng dẫn của hãng để tiện quản lý về sau."
+        ],
+        "bullets": [
+          "Ghi lại model mainboard và CPU.",
+          "Kiểm tra DDR4/DDR5, số khe RAM còn trống.",
+          "Đối chiếu SATA/NVMe, kích thước và khe M.2.",
+          "Sao lưu dữ liệu trước khi chuyển hoặc cài lại hệ thống."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "ram",
+      "storage",
+      "mainboard"
+    ],
+    "sources": [
+      {
+        "name": "Kingston — Memory population rules",
+        "url": "https://www.kingston.com/unitedkingdom/en/memory/memory-population-rules"
+      },
+      {
+        "name": "Kingston — FAQs for SATA and M.2 SSDs",
+        "url": "https://www.kingston.com/en/ssd/ssd-faq"
+      },
+      {
+        "name": "Kingston — Types of SSD form factors",
+        "url": "https://www.kingston.com/en/blog/pc-performance/ssd-form-factors"
+      }
+    ]
+  },
+  {
+    "slug": "chon-chuot-va-ban-phim-cho-goc-may",
+    "title": "Chọn chuột và bàn phím cho một góc máy dễ dùng",
+    "excerpt": "Cảm giác cầm, layout phím và kết nối đáng được thử trước khi bạn quyết định.",
+    "category": "Góc máy",
+    "imageCategory": "keyboard",
+    "readMinutes": 4,
+    "date": "2026-10-25",
+    "intro": "Chuột và bàn phím là những thứ bạn chạm vào mỗi ngày. Một mẫu được nhiều người yêu thích chưa chắc đã hợp bàn tay, thói quen gõ và không gian của bạn. Hãy bắt đầu bằng các thao tác mình thường làm, rồi thử cảm giác thực tế nếu có thể.",
+    "takeaway": "Một góc máy dễ dùng bắt đầu từ cảm giác thoải mái của chính bạn.",
+    "sections": [
+      {
+        "heading": "Chuột: thử dáng cầm trước thông số",
+        "paragraphs": [
+          "Khi cầm thử, chú ý chỗ đặt ngón cái, vị trí nút phụ và khả năng nhấc chuột. Với cùng một dáng cầm, kích thước tay khác nhau vẫn có thể tạo ra cảm nhận khác nhau. Bạn nên thử cả thao tác chậm lẫn di chuyển rộng trên lót chuột.",
+          "Trong so sánh dòng G502, Logitech cũng xem hình dáng, trọng lượng và cách bố trí nút là những yếu tố lựa chọn. Thay vì chỉ theo đuổi mức DPI lớn nhất, hãy xem bạn có dễ điều khiển chuột ở mức nhạy quen dùng hay không."
+        ]
+      },
+      {
+        "heading": "Bàn phím: chọn layout và cảm giác bấm",
+        "paragraphs": [
+          "Nếu thường nhập số, phần numpad có thể hữu ích. Nếu muốn dành nhiều diện tích cho chuột, bạn có thể cân nhắc layout gọn hơn. Hãy lập danh sách những phím thật sự dùng mỗi ngày để tránh phải đổi thói quen quá nhiều sau khi mua.",
+          "Keychron phân biệt switch linear có hành trình trơn, tactile có khấc phản hồi và clicky có thêm tiếng click. Đây là điểm khởi đầu để thử phím, không phải quy tắc rằng một loại luôn phù hợp với mọi người. Môi trường làm việc chung cũng là điều nên cân nhắc khi chọn âm thanh."
+        ]
+      },
+      {
+        "heading": "Kết nối và khả năng thay đổi về sau",
+        "paragraphs": [
+          "Xác định xem bạn cần dùng với một máy hay chuyển giữa nhiều thiết bị. Với kết nối không dây, kiểm tra phụ kiện đi kèm và cách sạc hoặc thay pin. Với bàn phím có dây, hãy xem chiều dài và hướng đi dây trên bàn.",
+          "Nếu dự định đổi switch, đọc thông số hot-swap của đúng model. Keychron lưu ý rằng loại switch và socket phải tương thích; không nên xem mọi switch cơ hoặc low-profile là dùng chung. Một bảng kiểm nhỏ sẽ giúp việc mua phụ kiện về sau dễ dàng hơn."
+        ],
+        "bullets": [
+          "Thử dáng cầm và vị trí nút phụ của chuột.",
+          "Chọn layout theo các phím thường dùng.",
+          "Thử cảm giác và âm thanh switch.",
+          "Đối chiếu kết nối, phụ kiện và khả năng thay switch."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "keyboard",
+      "mouse"
+    ],
+    "sources": [
+      {
+        "name": "Logitech G — G502 HERO vs G502 X",
+        "url": "https://www.logitechg.com/en-gb/discover/learn/g502-hero-vs-g502-x"
+      },
+      {
+        "name": "Keychron — Mechanical keyboard switches",
+        "url": "https://www.keychron.com/collections/all-switches"
+      },
+      {
+        "name": "Keychron — Keyboard switch guide",
+        "url": "https://www.keychron.com/collections/keyboard-switch"
+      }
+    ]
+  },
+  {
+    "slug": "chon-mainboard-dung-nhu-cau",
+    "title": "Chọn mainboard: đừng chỉ nhìn vào chipset",
+    "excerpt": "Socket, khe RAM, cổng kết nối và kích thước bo mạch: những điều nên kiểm tra trước khi chốt cấu hình.",
+    "category": "Kiến thức cơ bản",
+    "imageCategory": "mainboard",
+    "date": "2026-11-24",
+    "readMinutes": 3,
+    "takeaway": "Một chiếc mainboard phù hợp là chiếc có đủ kết nối bạn thực sự dùng.",
+    "intro": "Mainboard kết nối các linh kiện trong bộ máy. Hai bo mạch cùng chipset vẫn có thể khác nhau về số khe cắm, cổng USB, kết nối mạng và khả năng mở rộng. Chọn theo nhu cầu sử dụng giúp bạn tránh trả thêm cho những tính năng ít khi cần đến.",
+    "sections": [
+      {
+        "heading": "Kiểm tra CPU trước tiên",
+        "paragraphs": [
+          "Đối chiếu socket và danh sách CPU được hỗ trợ trên trang của nhà sản xuất mainboard. Cùng socket chưa phải toàn bộ câu chuyện: một số CPU cần phiên bản BIOS phù hợp để máy có thể khởi động.",
+          "Nếu mua riêng từng linh kiện, hãy hỏi rõ phiên bản BIOS hoặc dịch vụ cập nhật trước khi nhận hàng. Giữ lại tên model đầy đủ, bao gồm cả hậu tố của bo mạch."
+        ]
+      },
+      {
+        "heading": "Đếm những kết nối cần dùng",
+        "paragraphs": [
+          "Liệt kê số ổ lưu trữ, thanh RAM và thiết bị USB bạn muốn kết nối. Nếu bàn làm việc không tiện kéo dây mạng, tính năng Wi-Fi tích hợp có thể hữu ích hơn một khe mở rộng ít sử dụng.",
+          "Kiểm tra sách hướng dẫn về cách chia sẻ tài nguyên giữa các khe M.2 và PCIe. Có khe cắm còn trống không đồng nghĩa mọi thiết bị đều chạy ở mức băng thông tối đa cùng lúc."
+        ]
+      },
+      {
+        "heading": "Đối chiếu với vỏ máy",
+        "paragraphs": [
+          "ATX và micro-ATX khác nhau về kích thước. Hãy xem case hỗ trợ loại bo mạch nào, vị trí chân đỡ và cổng kết nối mặt trước trước khi lắp ráp."
+        ],
+        "bullets": [
+          "CPU có trong danh sách hỗ trợ.",
+          "Đúng thế hệ RAM.",
+          "Đủ khe lưu trữ và cổng kết nối.",
+          "Kích thước phù hợp với case."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "mainboard",
+      "cpu",
+      "ram"
+    ],
+    "sources": [
+      {
+        "name": "Intel — Hướng dẫn chọn mainboard",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/how-to-choose-a-motherboard.html"
+      }
+    ]
+  },
+  {
+    "slug": "chon-nguon-may-tinh-phu-hop",
+    "title": "Chọn nguồn PC: công suất chỉ là điểm bắt đầu",
+    "excerpt": "Đọc nhu cầu nguồn của cả bộ máy, kiểm tra đầu cắm và chừa không gian cho việc đi dây.",
+    "category": "Cấu hình",
+    "imageCategory": "psu",
+    "date": "2026-11-22",
+    "readMinutes": 3,
+    "takeaway": "Chọn nguồn theo cấu hình và đầu kết nối, thay vì chỉ theo con số watt.",
+    "intro": "Nguồn máy tính cấp điện cho cả hệ thống. Một lựa chọn hợp lý cần đáp ứng tải của linh kiện, có đầu cắm tương thích và lắp vừa case. Hãy xem nguồn như một phần của cấu hình ngay từ đầu, thay vì khoản còn lại sau khi mua CPU và GPU.",
+    "sections": [
+      {
+        "heading": "Bắt đầu từ danh sách linh kiện",
+        "paragraphs": [
+          "Ghi lại CPU, GPU, số ổ lưu trữ và phụ kiện sử dụng. Tham khảo khuyến nghị nguồn của nhà sản xuất card đồ họa và đối chiếu với toàn bộ bộ máy của bạn.",
+          "Chừa khoảng dự phòng hợp lý cho nhu cầu sử dụng và nâng cấp dự kiến. Đừng mặc định rằng nguồn có công suất cao hơn luôn là lựa chọn phù hợp hơn nếu thiếu đầu kết nối cần thiết."
+        ]
+      },
+      {
+        "heading": "Kiểm tra dây và đầu cấp điện",
+        "paragraphs": [
+          "Đầu cấp điện CPU, mainboard và GPU có nhiệm vụ khác nhau. Đọc hướng dẫn của nguồn và linh kiện; không cố cắm một đầu nối chỉ vì trông gần giống nhau.",
+          "Với nguồn modular, chỉ dùng dây được hãng xác nhận tương thích với đúng model. Dây từ một bộ nguồn khác có thể có cách đấu chân khác dù đầu cắm lắp vừa."
+        ]
+      },
+      {
+        "heading": "Tính cả không gian lắp đặt",
+        "paragraphs": [
+          "Đối chiếu kích thước bộ nguồn với khoang PSU và khoảng trống cho dây. Đường hút gió cũng cần thông thoáng sau khi đặt máy vào vị trí sử dụng."
+        ],
+        "bullets": [
+          "Đáp ứng khuyến nghị của cấu hình.",
+          "Đủ đầu cấp điện tương thích.",
+          "Lắp vừa khoang nguồn.",
+          "Không tự mở bộ nguồn để vệ sinh hoặc sửa chữa."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "psu",
+      "vga",
+      "case"
+    ],
+    "sources": [
+      {
+        "name": "Intel — Hướng dẫn chọn bộ nguồn PC",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/power-supply.html"
+      }
+    ]
+  },
+  {
+    "slug": "pc-van-phong-hoc-tap-can-gi",
+    "title": "Một chiếc PC cho học tập và làm việc cần những gì?",
+    "excerpt": "Bắt đầu từ phần mềm thường dùng, số tác vụ mở cùng lúc và không gian làm việc của bạn.",
+    "category": "Cấu hình",
+    "imageCategory": "pc-office",
+    "date": "2026-11-20",
+    "readMinutes": 3,
+    "takeaway": "Đầu tư vào những thao tác bạn lặp lại hằng ngày.",
+    "intro": "Máy dành cho học tập, họp trực tuyến và xử lý tài liệu có ưu tiên khác một bộ PC chơi game. Một danh sách công việc cụ thể sẽ giúp bạn chia ngân sách hợp lý hơn, đồng thời tránh mua những linh kiện mạnh mà công việc chưa cần đến.",
+    "sections": [
+      {
+        "heading": "Viết ra các phần mềm thực sự dùng",
+        "paragraphs": [
+          "Liệt kê trình duyệt, bộ công cụ văn phòng và ứng dụng chuyên ngành. Xem yêu cầu hệ thống trên trang chính thức của từng phần mềm, nhất là khi công việc có xử lý ảnh, mô hình hoặc dữ liệu lớn.",
+          "Hãy mô tả cách dùng: vừa họp vừa mở nhiều tài liệu, hay chỉ làm một tác vụ tại một thời điểm. Cùng một danh sách ứng dụng nhưng cách sử dụng khác nhau có thể dẫn đến nhu cầu bộ nhớ khác nhau."
+        ]
+      },
+      {
+        "heading": "Đừng quên màn hình và thiết bị kết nối",
+        "paragraphs": [
+          "Dự trù webcam, tai nghe, kết nối mạng và số màn hình cần dùng. Kiểm tra cả cổng xuất hình của máy và đầu vào trên màn hình.",
+          "Nếu định dùng đồ họa tích hợp, xác nhận đúng CPU có tính năng đó. Một cổng HDMI trên mainboard không tự tạo ra khả năng xuất hình cho CPU không có đồ họa tích hợp."
+        ]
+      },
+      {
+        "heading": "Chừa đường nâng cấp",
+        "paragraphs": [
+          "Hỏi về khe RAM còn trống, khả năng lắp thêm ổ lưu trữ và chính sách bảo hành. Lưu lại cấu hình đầy đủ để lần nâng cấp sau không phải đoán loại linh kiện đang có."
+        ],
+        "bullets": [
+          "Đáp ứng phần mềm đang dùng.",
+          "Đủ cổng cho màn hình và thiết bị.",
+          "Có phương án sao lưu dữ liệu.",
+          "Tính đủ chi phí cho toàn bộ góc làm việc."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "pc-office",
+      "monitor",
+      "storage"
+    ],
+    "sources": [
+      {
+        "name": "Intel — Các thành phần của một bộ PC",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/how-to-build-a-gaming-pc.html"
+      }
+    ]
+  },
+  {
+    "slug": "chon-man-hinh-theo-nhu-cau",
+    "title": "Chọn màn hình: độ nét hay tần số quét?",
+    "excerpt": "Hiểu điều mình cần nhìn mỗi ngày để cân bằng độ phân giải, kích thước và khả năng hiển thị.",
+    "category": "Góc máy",
+    "imageCategory": "monitor",
+    "date": "2026-11-18",
+    "readMinutes": 3,
+    "takeaway": "Màn hình nên phù hợp cả với đôi mắt, bàn làm việc và chiếc PC.",
+    "intro": "Màn hình là phần bạn nhìn vào trong suốt thời gian dùng máy. Thay vì bắt đầu bằng một thông số lớn nhất, hãy xem bạn chủ yếu đọc tài liệu, làm hình ảnh hay chơi game; rồi đối chiếu với không gian bàn và khả năng xuất hình của máy.",
+    "sections": [
+      {
+        "heading": "Bắt đầu từ kích thước và không gian",
+        "paragraphs": [
+          "Đo khoảng trống trên bàn, vị trí ngồi và chiều rộng chân đế. Nếu dùng hai màn hình, tính cả chỗ đặt loa và các thiết bị khác.",
+          "Độ phân giải cho biết số điểm ảnh, còn mức dễ đọc còn phụ thuộc kích thước và thiết lập thu phóng. Khi có thể, hãy xem thử văn bản ở cách bố trí bạn định dùng."
+        ]
+      },
+      {
+        "heading": "Tần số quét cần đi cùng cấu hình",
+        "paragraphs": [
+          "Tần số quét cao cho phép màn hình cập nhật hình ảnh nhiều lần hơn mỗi giây. Lợi ích thực tế còn phụ thuộc nội dung hiển thị và khả năng tạo khung hình của PC.",
+          "Sau khi kết nối, mở phần cài đặt màn hình nâng cao của Windows để kiểm tra tần số đang chọn. Những lựa chọn xuất hiện có thể phụ thuộc màn hình, độ phân giải và kết nối đang dùng."
+        ]
+      },
+      {
+        "heading": "Kiểm tra những chi tiết dùng mỗi ngày",
+        "paragraphs": [
+          "Xem cổng kết nối, khả năng điều chỉnh chân đế và chính sách bảo hành điểm ảnh. Nếu làm việc với màu sắc, hãy tìm đánh giá và thông số phù hợp với quy trình của bạn thay vì chỉ nhìn một nhãn chế độ hình ảnh."
+        ],
+        "bullets": [
+          "Đủ chỗ trên bàn.",
+          "Độ phân giải phù hợp với tác vụ.",
+          "PC và dây hỗ trợ chế độ mong muốn.",
+          "Đã chọn đúng tần số quét trong hệ điều hành."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "monitor",
+      "vga"
+    ],
+    "sources": [
+      {
+        "name": "Microsoft — Thay đổi tần số quét màn hình",
+        "url": "https://support.microsoft.com/en-gb/windows/hardware/display-graphics/change-the-refresh-rate-on-your-monitor-in-windows?nochrome=true"
+      }
+    ]
+  },
+  {
+    "slug": "don-dep-o-c-windows",
+    "title": "Ổ C sắp đầy: dọn từ đâu để không mất tệp quan trọng?",
+    "excerpt": "Xem thứ gì đang chiếm dung lượng, kiểm tra tệp tạm và sử dụng công cụ có sẵn trong Windows.",
+    "category": "Mẹo sử dụng",
+    "imageCategory": "storage",
+    "date": "2026-11-16",
+    "readMinutes": 3,
+    "takeaway": "Kiểm tra nội dung trước khi xóa; dọn ổ đĩa không thay thế việc sao lưu.",
+    "intro": "Dung lượng trống giảm không có nghĩa bạn cần xóa ngẫu nhiên các thư mục trong ổ C. Bắt đầu từ phần quản lý lưu trữ của Windows sẽ giúp nhận ra ứng dụng, tệp cá nhân hay dữ liệu tạm đang chiếm nhiều chỗ nhất.",
+    "sections": [
+      {
+        "heading": "Xem dung lượng theo từng nhóm",
+        "paragraphs": [
+          "Mở Settings, tìm Storage và xem cách hệ thống phân loại dữ liệu. Kiểm tra thư mục Downloads, video và các phần mềm không còn dùng trước khi quyết định dọn dẹp.",
+          "Di chuyển tài liệu cần giữ sang vị trí đã chuẩn bị, rồi kiểm tra lại khả năng mở tệp. Tránh tự xóa nội dung trong các thư mục hệ thống khi chưa biết chức năng của chúng."
+        ]
+      },
+      {
+        "heading": "Đọc kỹ trước khi bật dọn tự động",
+        "paragraphs": [
+          "Storage Sense có thể hỗ trợ dọn các loại dữ liệu theo thiết lập. Hãy xem rõ danh sách, lịch chạy và các mục liên quan đến thùng rác hoặc tệp tải xuống trước khi bật.",
+          "Một số tệp đám mây có thể được giữ ở chế độ chỉ trực tuyến để tiết kiệm chỗ trên máy. Nếu cần làm việc khi không có mạng, kiểm tra tệp nào đã có bản lưu cục bộ."
+        ]
+      },
+      {
+        "heading": "Biết khi nào nên nâng cấp ổ",
+        "paragraphs": [
+          "Nếu dung lượng vẫn thường xuyên thiếu sau khi dọn hợp lý, hãy xem lại nhu cầu lưu trữ. Trước khi mua thêm SSD, kiểm tra khe cắm và chuẩn ổ mà mainboard hỗ trợ."
+        ],
+        "bullets": [
+          "Sao lưu tệp quan trọng.",
+          "Xem kỹ danh sách chuẩn bị xóa.",
+          "Gỡ ứng dụng bằng công cụ của Windows.",
+          "Không xóa ngẫu nhiên thư mục hệ thống."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "storage"
+    ],
+    "sources": [
+      {
+        "name": "Microsoft — Quản lý dung lượng với Storage Sense",
+        "url": "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/manage-drive-space-with-storage-sense"
+      }
+    ]
+  },
+  {
+    "slug": "sao-luu-du-lieu-truoc-nang-cap",
+    "title": "Trước khi nâng cấp PC, hãy dành thời gian cho bản sao lưu",
+    "excerpt": "Một danh sách ngắn để giữ tài liệu, ảnh và các thiết lập cần thiết trước khi thay ổ hoặc cài lại máy.",
+    "category": "Nâng cấp",
+    "imageCategory": "storage",
+    "date": "2026-11-14",
+    "readMinutes": 3,
+    "takeaway": "Bản sao lưu chỉ hữu ích khi bạn tìm lại và mở được dữ liệu.",
+    "intro": "Thay SSD hay cài lại hệ điều hành là thời điểm dễ bỏ sót dữ liệu nằm ngoài thư mục quen thuộc. Chuẩn bị bản sao trước khi thao tác giúp bạn chủ động hơn nếu việc nâng cấp không diễn ra như dự kiến.",
+    "sections": [
+      {
+        "heading": "Lập danh sách dữ liệu cần giữ",
+        "paragraphs": [
+          "Kiểm tra Desktop, Documents, Downloads, ảnh, dự án và các thư mục tự tạo trên ổ khác. Với ứng dụng chuyên môn, xem hướng dẫn xuất dữ liệu và thiết lập của chính ứng dụng đó.",
+          "Lưu thông tin về tài khoản cần đăng nhập và cách khôi phục quyền truy cập. Không đặt mật khẩu hoặc mã khôi phục chỉ trong ổ đĩa bạn sắp thay."
+        ]
+      },
+      {
+        "heading": "Chọn nơi lưu tách khỏi thao tác nâng cấp",
+        "paragraphs": [
+          "Bạn có thể sao chép tệp sang một ổ lưu trữ riêng hoặc dùng dịch vụ sao lưu phù hợp. Kiểm tra dung lượng còn lại và đợi quá trình hoàn thành trước khi tháo ổ cũ.",
+          "Windows Backup hỗ trợ sao lưu một số thư mục và thiết lập qua tài khoản Microsoft. Xem rõ những nội dung được chọn và dung lượng OneDrive; đừng mặc định mọi ứng dụng và ổ đĩa đều đã có bản sao."
+        ]
+      },
+      {
+        "heading": "Thử khôi phục trước khi bắt đầu",
+        "paragraphs": [
+          "Mở vài tệp từ bản sao, kiểm tra tên thư mục và ngày cập nhật. Sau khi nâng cấp, giữ lại bản sao cho đến khi chắc rằng dữ liệu và ứng dụng quan trọng đã hoạt động."
+        ],
+        "bullets": [
+          "Có danh sách thư mục cần giữ.",
+          "Quá trình sao lưu đã hoàn tất.",
+          "Mở thử được tệp từ bản sao.",
+          "Chỉ định dạng ổ cũ sau khi kiểm tra."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "storage",
+      "ram"
+    ],
+    "sources": [
+      {
+        "name": "Microsoft — Sao lưu và khôi phục bằng Windows Backup",
+        "url": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/back-up-and-restore-with-windows-backup"
+      }
+    ]
+  },
+  {
+    "slug": "luong-gio-trong-case-pc",
+    "title": "Luồng gió trong case: sắp xếp trước khi thêm quạt",
+    "excerpt": "Nhìn lại hướng quạt, lưới lọc bụi và khoảng trống quanh máy để hiểu đường đi của không khí.",
+    "category": "Tản nhiệt",
+    "imageCategory": "case",
+    "date": "2026-11-12",
+    "readMinutes": 3,
+    "takeaway": "Nhiều quạt hơn chưa chắc giúp ích nếu luồng khí bị cản.",
+    "intro": "Một bộ máy cần có đường đưa không khí mát vào và thoát khí nóng ra. Trước khi mua thêm quạt, hãy kiểm tra thiết kế case, cách bố trí linh kiện và vị trí đặt máy trong phòng.",
+    "sections": [
+      {
+        "heading": "Xác định hướng hút và thổi",
+        "paragraphs": [
+          "Xem ký hiệu hoặc hướng dẫn của đúng model quạt để biết chiều luồng khí. Hình dáng cánh quạt chỉ là gợi ý; một số sản phẩm có thiết kế đảo chiều.",
+          "Vẽ nhanh vị trí quạt và radiator để nhận ra những khu vực khí khó đi qua. Đối chiếu với vị trí lắp được nhà sản xuất case hỗ trợ trước khi thay đổi."
+        ]
+      },
+      {
+        "heading": "Dọn đường cho không khí",
+        "paragraphs": [
+          "Giữ dây tránh xa cánh quạt và các cửa thông gió. Đừng đặt mặt hút khí sát vật cản hoặc trong khoang bàn kín mà không có đường thoát khí.",
+          "Lưới lọc bụi cần được kiểm tra định kỳ theo môi trường sử dụng. Khi vệ sinh, tắt máy, ngắt nguồn điện và làm theo hướng dẫn của hãng; không tháo bộ nguồn."
+        ]
+      },
+      {
+        "heading": "Đánh giá bằng cùng một tác vụ",
+        "paragraphs": [
+          "So sánh trước và sau thay đổi bằng cùng tác vụ, trong điều kiện phòng gần giống nhau. Xem cả tiếng ồn và nhiệt độ, thay vì chỉ chạy tất cả quạt ở tốc độ cao nhất."
+        ],
+        "bullets": [
+          "Xác nhận chiều gió của từng quạt.",
+          "Không chắn cửa hút và cửa thoát.",
+          "Kiểm tra lưới lọc bụi.",
+          "Thay đổi từng yếu tố để dễ so sánh."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "case",
+      "cooling"
+    ],
+    "sources": [
+      {
+        "name": "Corsair — Vệ sinh quạt PC và luồng khí",
+        "url": "https://www.corsair.com/us/en/explorer/diy-builder/fans/how-to-clean-pc-fans/"
+      }
+    ]
+  },
+  {
+    "slug": "doc-thong-so-pc-cho-nguoi-moi",
+    "title": "CPU, RAM, SSD, GPU: đọc cấu hình PC từ đâu?",
+    "excerpt": "Hiểu vai trò của từng linh kiện để đọc bảng cấu hình mà không bị ngợp bởi tên gọi.",
+    "category": "Kiến thức cơ bản",
+    "imageCategory": "cpu",
+    "date": "2026-11-10",
+    "readMinutes": 3,
+    "takeaway": "Hiểu nhiệm vụ của linh kiện trước khi so sánh thông số.",
+    "intro": "Một bảng cấu hình có thể dài, nhưng bạn không cần nhớ mọi tên model để bắt đầu. Hãy chia các linh kiện thành từng nhóm theo công việc chúng đảm nhận, rồi liên hệ với cách bạn sử dụng máy.",
+    "sections": [
+      {
+        "heading": "Bộ xử lý và bộ nhớ làm việc",
+        "paragraphs": [
+          "CPU thực hiện các tác vụ tính toán, còn RAM giữ dữ liệu mà chương trình đang sử dụng. Khi so sánh, xem yêu cầu phần mềm và bài đo gần với tác vụ của bạn, thay vì suy từ một thông số duy nhất.",
+          "Dung lượng RAM và tốc độ RAM là hai khía cạnh khác nhau. Loại RAM phải tương thích với nền tảng; một thanh có thông số cao hơn không tự động phù hợp với mọi máy."
+        ]
+      },
+      {
+        "heading": "Lưu trữ và xử lý hình ảnh",
+        "paragraphs": [
+          "SSD lưu hệ điều hành, ứng dụng và tệp khi máy tắt. Dung lượng cho biết chỗ chứa, còn trải nghiệm sử dụng chịu ảnh hưởng của nhiều yếu tố hơn tốc độ đọc được ghi trên hộp.",
+          "GPU xử lý đồ họa và một số tác vụ tính toán chuyên biệt. Tùy nhu cầu, máy có thể dùng đồ họa tích hợp hoặc card rời; hãy xác nhận phần mềm và màn hình bạn muốn sử dụng."
+        ]
+      },
+      {
+        "heading": "Nhìn bộ máy như một hệ thống",
+        "paragraphs": [
+          "Mainboard kết nối linh kiện, nguồn cấp điện, còn case và hệ thống làm mát tạo không gian hoạt động. Một cấu hình hợp lý cần các phần này tương thích, không chỉ có một CPU hay GPU nổi bật."
+        ],
+        "bullets": [
+          "Bắt đầu từ công việc cần làm.",
+          "Kiểm tra tính tương thích.",
+          "Đọc tên model đầy đủ.",
+          "So sánh cả hệ thống trong cùng ngân sách."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "cpu",
+      "ram",
+      "storage",
+      "vga"
+    ],
+    "sources": [
+      {
+        "name": "Intel — Hướng dẫn các thành phần PC",
+        "url": "https://www.intel.com/content/www/us/en/gaming/resources/how-to-build-a-gaming-pc.html"
+      }
+    ]
+  },
+  {
+    "slug": "build-pc-tang-man-hinh-240hz",
+    "title": "Build PC tặng màn hình Gaming 240Hz: giá từ 11.990.000đ",
+    "excerpt": "Thông tin chương trình build PC kèm quà tặng màn hình và ưu đãi dành cho học sinh, sinh viên tại PixelCore.",
+    "category": "Ưu đãi",
+    "imageCategory": "promo-build",
+    "promotion": true,
+    "date": "2026-11-26",
+    "readMinutes": 3,
+    "intro": "Hoàn thiện góc máy với chương trình “Build PC Tặng Màn Hình” tại PixelCore: mức giá khởi điểm từ 11.990.000đ, quà tặng màn hình Gaming 240Hz và ưu đãi giảm 1%, tối đa 500.000đ dành cho học sinh, sinh viên. Bắt đầu từ nhu cầu học tập, làm việc hoặc chơi game để tìm bộ PC phù hợp với bạn.",
+    "takeaway": "Giá từ 11.990.000đ là mức khởi điểm; hãy đối chiếu cấu hình và quà tặng áp dụng trước khi đặt hàng.",
+    "sections": [
+      {
+        "heading": "Build PC cùng quà tặng màn hình",
+        "paragraphs": [
+          "Chương trình kết hợp lựa chọn build PC với quà tặng màn hình Gaming 240Hz. Mức giá từ 11.990.000đ giúp bạn có điểm khởi đầu để lên ngân sách cho góc máy; giá cụ thể phụ thuộc cấu hình được chọn.",
+          "Khi được tư vấn, bạn có thể trao đổi về danh sách linh kiện, model màn hình được tặng và tổng giá của bộ máy. Đối chiếu cấu hình áp dụng chương trình trước khi chốt đơn để chọn đúng bộ PC cùng quà tặng."
+        ]
+      },
+      {
+        "heading": "Ưu đãi cho học sinh, sinh viên",
+        "paragraphs": [
+          "Học sinh, sinh viên có thể tham khảo ưu đãi giảm 1%, tối đa 500.000đ. Mức giảm thực tế cần được đối chiếu với cấu hình và đơn hàng trước khi thanh toán.",
+          "Khi liên hệ tư vấn, hãy cho PixelCore biết bạn muốn sử dụng ưu đãi HSSV để được hướng dẫn về điều kiện áp dụng, thời gian chương trình và cách kết hợp với các ưu đãi khác nếu có."
+        ]
+      },
+      {
+        "heading": "Chuẩn bị thông tin để chọn cấu hình",
+        "paragraphs": [
+          "Hãy cho PixelCore biết ngân sách tổng, các trò chơi hoặc phần mềm thường dùng và những thiết bị bạn đã có. Nhờ đó, việc chọn bộ máy sẽ gắn với nhu cầu thực tế cùng chương trình đang áp dụng."
+        ],
+        "bullets": [
+          "Ngân sách cho cả bộ máy và phụ kiện.",
+          "Cấu hình cụ thể được áp dụng chương trình.",
+          "Model màn hình Gaming 240Hz được tặng.",
+          "Mức giảm thực tế và tổng tiền trước khi đặt hàng."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "pc-gaming",
+      "pc-office",
+      "monitor"
+    ],
+    "action": {
+      "label": "Tư vấn cấu hình và chương trình",
+      "to": "/advisory"
+    },
+    "sources": []
+  },
+  {
+    "slug": "gian-hang-pixelcore-uu-dai-hoc-sinh-sinh-vien",
+    "title": "Gian hàng PixelCore: chọn PC theo nhu cầu, khám phá ưu đãi HSSV",
+    "excerpt": "Từ PC văn phòng đến cấu hình i7/R7, i9/R9, cùng thông tin giảm 1% cho HSSV và ưu đãi khi mua kèm Microsoft bản quyền.",
+    "category": "Ưu đãi",
+    "imageCategory": "promo-collection",
+    "promotion": true,
+    "date": "2026-11-26",
+    "readMinutes": 3,
+    "intro": "Khám phá gian hàng PixelCore với ba nhóm lựa chọn: build PC văn phòng, build PC i7/R7 và build PC i9/R9. Chương trình giới thiệu ưu đãi giảm thêm 1%, tối đa 500.000đ dành cho học sinh, sinh viên và giảm 300.000đ khi mua kèm Microsoft bản quyền.",
+    "takeaway": "Chọn nhóm PC theo công việc trước, sau đó đối chiếu ưu đãi trên cấu hình bạn định mua.",
+    "sections": [
+      {
+        "heading": "Ba nhóm cấu hình được giới thiệu",
+        "paragraphs": [
+          "Gian hàng có các nhóm PC văn phòng, i7/R7 và i9/R9 để bạn bắt đầu tìm cấu hình. Hãy lựa chọn theo nhu cầu sử dụng rồi xem danh sách sản phẩm trong từng nhóm để so sánh cụ thể.",
+          "Tên nhóm chưa thể hiện toàn bộ linh kiện của bộ máy. Khi so sánh, hãy đọc đầy đủ model CPU, card đồ họa, dung lượng RAM, SSD và các thành phần đi kèm trong từng sản phẩm."
+        ]
+      },
+      {
+        "heading": "Ưu đãi HSSV và Microsoft bản quyền",
+        "paragraphs": [
+          "Thông tin thứ nhất là giảm thêm 1%, tối đa 500.000đ dành cho học sinh, sinh viên. Thông tin thứ hai là giảm 300.000đ khi mua kèm Microsoft bản quyền.",
+          "Nếu cần phần mềm bản quyền cho học tập hoặc công việc, hãy trao đổi về gói Microsoft phù hợp khi chọn bộ máy. PixelCore sẽ cần xác nhận sản phẩm đi kèm, điều kiện chương trình và mức giảm trên đơn hàng cụ thể."
+        ]
+      },
+      {
+        "heading": "Từ gian hàng đến bộ máy phù hợp",
+        "paragraphs": [
+          "Bạn có thể xem các bộ PC trong danh mục sản phẩm hoặc trao đổi với trợ lý tư vấn nếu chưa rõ nhóm nào phù hợp. Chuẩn bị tên phần mềm, nhu cầu chơi game và ngân sách sẽ giúp việc lựa chọn cụ thể hơn."
+        ],
+        "bullets": [
+          "Chọn nhu cầu văn phòng, chơi game hoặc đồ họa.",
+          "Đọc cấu hình đầy đủ của sản phẩm.",
+          "Xác nhận ưu đãi HSSV và gói Microsoft nếu mua kèm.",
+          "Đối chiếu giá cuối cùng cùng các sản phẩm trong đơn."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "pc-office",
+      "pc-gaming",
+      "pc-workstation"
+    ],
+    "action": {
+      "label": "Khám phá các bộ PC tại PixelCore",
+      "to": "/catalog?category=pc"
+    },
+    "sources": []
+  },
+  {
+    "slug": "pc-i5-rtx-5060-tu-23-trieu",
+    "title": "PC i5 / RTX 5060: khám phá cấu hình từ 23.000.000đ",
+    "excerpt": "Khám phá dòng PC Intel Core i5 kết hợp RTX 5060, xem cấu hình và chọn bộ máy theo nhu cầu của bạn.",
+    "category": "Ưu đãi",
+    "imageCategory": "promo-i5",
+    "promotion": true,
+    "date": "2026-11-26",
+    "readMinutes": 3,
+    "intro": "PixelCore giới thiệu dòng PC Intel Core i5 kết hợp card đồ họa RTX 5060 với mức giá từ 23.000.000đ. Khám phá cấu hình trong danh mục PC Gaming để xem bộ máy nào phù hợp với trò chơi, phần mềm và ngân sách của bạn.",
+    "takeaway": "Bắt đầu từ mức giá 23.000.000đ, rồi đối chiếu danh sách linh kiện của cấu hình bạn muốn chọn.",
+    "sections": [
+      {
+        "heading": "Bộ đôi Intel Core i5 và RTX 5060",
+        "paragraphs": [
+          "Dòng PC được giới thiệu với CPU Intel Core i5 và card đồ họa RTX 5060, mức giá khởi điểm từ 23.000.000đ. Mỗi bộ máy cần được xem cùng model CPU đầy đủ và danh sách linh kiện cụ thể.",
+          "Khi mở trang sản phẩm, hãy đối chiếu dung lượng RAM, SSD, bo mạch chủ, nguồn và hệ thống làm mát. Những thông tin này giúp bạn so sánh các cấu hình trong cùng ngân sách."
+        ]
+      },
+      {
+        "heading": "Xem cấu hình theo nhu cầu thực tế",
+        "paragraphs": [
+          "Hãy ghi lại trò chơi, phần mềm và màn hình bạn định sử dụng cùng bộ máy. Những thông tin đó giúp bạn trao đổi cụ thể hơn về cấu hình thay vì chỉ chọn theo tên i5 hoặc RTX 5060.",
+          "Nếu cần thêm RAM, SSD hay thiết bị ngoại vi, hãy tính các phần đó vào tổng ngân sách. Xác nhận danh sách sản phẩm và phụ kiện đi kèm bộ máy trước khi đặt hàng."
+        ]
+      },
+      {
+        "heading": "Kiểm tra trước khi đặt hàng",
+        "paragraphs": [
+          "Mở danh mục PC Gaming để xem cấu hình, giá và tình trạng sản phẩm hiện tại. Nếu muốn kết hợp chương trình tặng màn hình hoặc ưu đãi HSSV, hãy xác nhận bộ máy đó có thuộc chương trình trước khi thanh toán."
+        ],
+        "bullets": [
+          "Model CPU Intel Core i5 đầy đủ.",
+          "Model RTX 5060, RAM và SSD đi kèm.",
+          "Nguồn, tản nhiệt và các phụ kiện trong bộ.",
+          "Giá cuối cùng và chương trình áp dụng cho sản phẩm."
+        ]
+      }
+    ],
+    "relatedCategories": [
+      "pc-gaming",
+      "cpu",
+      "vga"
+    ],
+    "action": {
+      "label": "Xem các cấu hình PC Gaming",
+      "to": "/catalog?category=pc-gaming"
+    },
+    "sources": []
+  }
+]

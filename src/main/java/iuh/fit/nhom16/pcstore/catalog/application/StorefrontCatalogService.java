@@ -1,6 +1,9 @@
 package iuh.fit.nhom16.pcstore.catalog.application;
 
+import iuh.fit.nhom16.pcstore.blog.application.BlogService;
 import iuh.fit.nhom16.pcstore.catalog.infrastructure.persistence.StorefrontDataRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -15,12 +18,24 @@ public class StorefrontCatalogService {
 
     private final StorefrontDataRepository storefrontDataRepository;
     private final JsonMapper jsonMapper;
+    private final BlogService blogService;
 
     public StorefrontCatalogService(
             StorefrontDataRepository storefrontDataRepository,
             JsonMapper jsonMapper) {
         this.storefrontDataRepository = storefrontDataRepository;
         this.jsonMapper = jsonMapper;
+        this.blogService = null;
+    }
+
+    @Autowired
+    public StorefrontCatalogService(
+            StorefrontDataRepository storefrontDataRepository,
+            JsonMapper jsonMapper,
+            ObjectProvider<BlogService> blogServiceProvider) {
+        this.storefrontDataRepository = storefrontDataRepository;
+        this.jsonMapper = jsonMapper;
+        this.blogService = blogServiceProvider != null ? blogServiceProvider.getIfAvailable() : null;
     }
 
     @Transactional(readOnly = true)
@@ -47,14 +62,16 @@ public class StorefrontCatalogService {
                         dealsOnly,
                         sort);
 
+        JsonNode articlesNode = blogService != null
+                ? blogService.getPublishedArticlesJsonNode()
+                : parseJson(storefrontDataRepository.findPublishedArticlesJson());
+
         return new StorefrontResponse(
                 parseJson(productsJson),
                 parseJson(
                         storefrontDataRepository
                                 .findStorefrontCategoriesJson()),
-                parseJson(
-                        storefrontDataRepository
-                                .findPublishedArticlesJson())
+                articlesNode
         );
     }
 

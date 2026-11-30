@@ -59,6 +59,7 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/csrf",
                                 "/api/catalog/**",
+                                "/api/blog/**",
                                 "/api/advisory/**",
                                 "/api/tracking/**",
                                 "/actuator/**",

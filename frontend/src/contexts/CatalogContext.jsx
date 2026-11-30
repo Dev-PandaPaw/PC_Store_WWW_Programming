@@ -76,15 +76,19 @@ export function CatalogProvider({ children }) {
     return () => controller.abort()
   }, [attempt])
 
-  const value = useMemo(() => ({
-    PRODUCTS: data.products,
-    ARTICLES: mergeArticles(data.articles),
-    categories: data.categories,
-    FLASH_DEAL_PRODUCTS: selectFlashDeals(data.products),
-    findProduct: slug => data.products.find(product => product.slug === slug),
-    productsInCategory: category => data.products.filter(product => matchesCategory(product, category)),
-    loading, error, retry,
-  }), [data, loading, error, retry])
+  const value = useMemo(() => {
+    const hasMongoManagedArticles =
+      Array.isArray(data.articles) && data.articles.some(item => Boolean(item?.id))
+    return {
+      PRODUCTS: data.products,
+      ARTICLES: hasMongoManagedArticles ? data.articles : mergeArticles(data.articles),
+      categories: data.categories,
+      FLASH_DEAL_PRODUCTS: selectFlashDeals(data.products),
+      findProduct: slug => data.products.find(product => product.slug === slug),
+      productsInCategory: category => data.products.filter(product => matchesCategory(product, category)),
+      loading, error, retry,
+    }
+  }, [data, loading, error, retry])
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>
 }

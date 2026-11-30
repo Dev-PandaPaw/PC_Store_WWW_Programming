@@ -2,9 +2,12 @@ package iuh.fit.nhom16.pcstore.tracking.service;
 
 import iuh.fit.nhom16.pcstore.tracking.dto.TrackingEventRequest;
 import iuh.fit.nhom16.pcstore.tracking.entity.UserActivityLog;
+import iuh.fit.nhom16.pcstore.tracking.mongo.MongoActivityLogSyncService;
 import iuh.fit.nhom16.pcstore.tracking.repository.UserActivityLogRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,9 +24,19 @@ public class UserTrackingService {
     private static final Logger log = LoggerFactory.getLogger(UserTrackingService.class);
 
     private final UserActivityLogRepository activityLogRepository;
+    private final MongoActivityLogSyncService mongoActivityLogSyncService;
 
     public UserTrackingService(UserActivityLogRepository activityLogRepository) {
         this.activityLogRepository = activityLogRepository;
+        this.mongoActivityLogSyncService = null;
+    }
+
+    @Autowired
+    public UserTrackingService(
+            UserActivityLogRepository activityLogRepository,
+            ObjectProvider<MongoActivityLogSyncService> mongoSyncProvider) {
+        this.activityLogRepository = activityLogRepository;
+        this.mongoActivityLogSyncService = mongoSyncProvider != null ? mongoSyncProvider.getIfAvailable() : null;
     }
 
     @Transactional(readOnly = true)
@@ -49,6 +62,9 @@ public class UserTrackingService {
                 request.metadata());
 
         UserActivityLog saved = activityLogRepository.save(activityLog);
+        if (mongoActivityLogSyncService != null) {
+            mongoActivityLogSyncService.recordActivity(saved);
+        }
         log.debug("Recorded tracking event: type={}, session={}, user={}, product={}",
                 saved.getEventType(), saved.getSessionId(), saved.getUserId(), saved.getProductId());
         return saved;
