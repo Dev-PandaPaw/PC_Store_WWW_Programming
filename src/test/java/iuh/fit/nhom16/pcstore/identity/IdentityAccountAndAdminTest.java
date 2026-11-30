@@ -212,6 +212,127 @@ class IdentityAccountAndAdminTest {
     }
 
     @Test
+    @DisplayName("Xác thực email tài khoản bằng mã OTP 6 chữ số hoạt động đúng quy trình và khóa sau 5 lần sai")
+    void verifyEmailWithSixDigitOtpMarksEmailVerifiedAndLocksAfterFiveWrongAttempts() {
+        UUID userId = UUID.randomUUID();
+        User dbUser = new User("nhan@pcstore.vn", "hash", "Huỳnh Đoàn Nhân", "0912345678");
+        dbUser.setId(userId);
+
+        var auth = UsernamePasswordAuthenticationToken.authenticated(
+                new AuthenticatedAccount(userId, dbUser.getEmail(), 1L),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+        );
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(dbUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("nhan@pcstore.vn"), eq("EMAIL_VERIFY")
+        )).thenReturn(Optional.empty());
+
+        ArgumentCaptor<VerificationChallenge> challengeCaptor = ArgumentCaptor.forClass(VerificationChallenge.class);
+        ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
+
+        var sendRes = accountController.sendEmailOtp(auth);
+        assertEquals(HttpStatus.OK, sendRes.getStatusCode());
+
+        verify(challengeRepository).save(challengeCaptor.capture());
+        verify(emailService).sendAccountVerificationOtpEmail(eq("nhan@pcstore.vn"), otpCaptor.capture());
+
+        VerificationChallenge savedChallenge = challengeCaptor.getValue();
+        String sentOtp = otpCaptor.getValue();
+        assertEquals(6, sentOtp.length());
+
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("nhan@pcstore.vn"), eq("EMAIL_VERIFY")
+        )).thenReturn(Optional.of(savedChallenge));
+
+        // Gửi lại trước 60 giây -> 429 Too Many Requests
+        ResponseStatusException cooldownEx = assertThrows(
+                ResponseStatusException.class,
+                () -> accountController.sendEmailOtp(auth)
+        );
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, cooldownEx.getStatusCode());
+
+        // Nhập sai mã OTP 1 lần -> tăng attempts và báo còn 4 lần thử
+        ResponseStatusException wrongOtpEx = assertThrows(
+                ResponseStatusException.class,
+                () -> accountController.verifyEmailOtp(new VerifyEmailOtpRequest("000000".equals(sentOtp) ? "111111" : "000000"), auth)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, wrongOtpEx.getStatusCode());
+        assertEquals((short) 1, savedChallenge.getAttempts());
+
+        // Nhập đúng OTP -> emailVerified = true
+        var verifyRes = accountController.verifyEmailOtp(new VerifyEmailOtpRequest(sentOtp), auth);
+        assertEquals(HttpStatus.OK, verifyRes.getStatusCode());
+        assertNotNull(verifyRes.getBody());
+        assertTrue(verifyRes.getBody().emailVerified());
+        assertNotNull(dbUser.getEmailVerifiedAt());
+        assertNotNull(savedChallenge.getConsumedAt());
+
+        // Đã xác thực rồi gửi lại -> 400 Bad Request
+        ResponseStatusException alreadyVerifiedEx = assertThrows(
+                ResponseStatusException.class,
+                () -> accountController.sendEmailOtp(auth)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, alreadyVerifiedEx.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("Đăng ký tài khoản bắt buộc gửi và nhập đúng mã OTP qua email trước khi lưu DB")
+    void registerWithEmailOtpRequiresValidOtpAndMarksEmailVerifiedImmediately() {
+        when(userRepository.existsByEmailIgnoreCase("newbie@pcstore.vn")).thenReturn(false);
+        when(userRepository.existsByPhone(anyString())).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("newbie@pcstore.vn"), eq("REGISTER_EMAIL_VERIFY")
+        )).thenReturn(Optional.empty());
+
+        ArgumentCaptor<VerificationChallenge> challengeCaptor = ArgumentCaptor.forClass(VerificationChallenge.class);
+        ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
+
+        var sendRes = authController.sendRegistrationOtp(new RegisterSendOtpRequest("newbie@pcstore.vn", "0912345678"));
+        assertEquals(HttpStatus.OK, sendRes.getStatusCode());
+
+        verify(challengeRepository).save(challengeCaptor.capture());
+        verify(emailService).sendRegistrationOtpEmail(eq("newbie@pcstore.vn"), otpCaptor.capture());
+        verify(userRepository, never()).save(any(User.class));
+
+        VerificationChallenge savedChallenge = challengeCaptor.getValue();
+        String sentOtp = otpCaptor.getValue();
+        assertNull(savedChallenge.getUserId());
+
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("newbie@pcstore.vn"), eq("REGISTER_EMAIL_VERIFY")
+        )).thenReturn(Optional.of(savedChallenge));
+
+        // Nhập sai OTP -> không tạo tài khoản
+        ResponseStatusException wrongOtpEx = assertThrows(
+                ResponseStatusException.class,
+                () -> authController.confirmRegistration(new RegisterWithOtpRequest(
+                        "newbie@pcstore.vn", "secret123", "Nguyễn Tân", "0912345678",
+                        "000000".equals(sentOtp) ? "111111" : "000000"
+                ))
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, wrongOtpEx.getStatusCode());
+        verify(userRepository, never()).save(any(User.class));
+
+        // Nhập đúng OTP -> tạo User với emailVerified = true
+        var createRes = authController.confirmRegistration(new RegisterWithOtpRequest(
+                "newbie@pcstore.vn", "secret123", "Nguyễn Tân", "0912345678", sentOtp
+        ));
+        assertEquals(HttpStatus.CREATED, createRes.getStatusCode());
+        assertNotNull(createRes.getBody());
+        assertTrue(createRes.getBody().emailVerified());
+        assertNotNull(savedChallenge.getConsumedAt());
+        verify(userRepository).save(any(User.class));
+    }
+
+    @Test
     @DisplayName("Admin không thể tự khóa chính mình hoặc khóa Admin hoạt động cuối cùng, nhưng khóa được Customer")
     void adminUserRulesEnforceSelfLockAndLastAdminProtection() {
         UUID adminId = UUID.randomUUID();

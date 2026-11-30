@@ -7,6 +7,8 @@ import iuh.fit.nhom16.pcstore.identity.infrastructure.VerificationChallengeRepos
 import iuh.fit.nhom16.pcstore.identity.model.AuthenticatedAccount;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ChangePasswordRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterRequest;
+import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterSendOtpRequest;
+import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterWithOtpRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ResetPasswordRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UpdateProfileRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UserDto;
@@ -37,6 +39,8 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
+    private static final String PURPOSE_REGISTER_EMAIL_VERIFY = "REGISTER_EMAIL_VERIFY";
+    private static final String PURPOSE_EMAIL_VERIFY = "EMAIL_VERIFY";
     private static final String PURPOSE_PHONE_VERIFY = "PHONE_VERIFY";
     private static final Pattern VN_PHONE_PATTERN = Pattern.compile("^(?:\\+84|0)[35789][0-9]{8}$");
 
@@ -57,21 +61,64 @@ public class AuthService {
     }
 
     @Transactional
+    public void sendRegistrationEmailOtp(RegisterSendOtpRequest req) {
+        String email = req.email().trim().toLowerCase();
+        validateAvailableAccountContact(email, req.phone(), true);
+
+        String otpCode = createOtpChallenge(
+                null,
+                PURPOSE_REGISTER_EMAIL_VERIFY,
+                email,
+                5,
+                "Vui lòng đợi 60 giây trước khi gửi lại mã OTP."
+        );
+        emailService.sendRegistrationOtpEmail(email, otpCode);
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public UserDto registerWithEmailOtp(RegisterWithOtpRequest req) {
+        String email = req.email().trim().toLowerCase();
+        String phone = validateAvailableAccountContact(email, req.phone(), true);
+
+        VerificationChallenge challenge = challengeRepository
+                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(email, PURPOSE_REGISTER_EMAIL_VERIFY)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã xác thực không tồn tại hoặc đã hết hạn. Vui lòng yêu cầu mã mới."));
+
+        validateAndConsumeChallenge(challenge, req.otpCode());
+
+        String encodedPassword = passwordEncoder.encode(req.password());
+        User user = new User(email, encodedPassword, req.fullName().trim(), phone);
+        user.setEmailVerifiedAt(Instant.now());
+        User saved = userRepository.save(user);
+        return UserDto.fromEntity(saved);
+    }
+
+    @Transactional
     public UserDto register(RegisterRequest req) {
         String email = req.email().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email này đã được sử dụng. Vui lòng chọn email khác.");
-        }
-
-        String phone = normalizePhoneOrNull(req.phone());
-        if (phone != null && isPhoneTaken(phone, null)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Số điện thoại này đã được sử dụng. Vui lòng chọn số khác.");
-        }
+        String phone = validateAvailableAccountContact(email, req.phone(), false);
 
         String encodedPassword = passwordEncoder.encode(req.password());
         User user = new User(email, encodedPassword, req.fullName().trim(), phone);
         User saved = userRepository.save(user);
         return UserDto.fromEntity(saved);
+    }
+
+    private String validateAvailableAccountContact(String email, String rawPhone, boolean validatePhoneFormat) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email này đã được sử dụng. Vui lòng chọn email khác.");
+        }
+
+        String phone = normalizePhoneOrNull(rawPhone);
+        if (phone != null) {
+            if (validatePhoneFormat && !VN_PHONE_PATTERN.matcher(phone).matches()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số điện thoại không đúng định dạng Việt Nam (ví dụ: 0912345678).");
+            }
+            if (isPhoneTaken(phone, null)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Số điện thoại này đã được sử dụng. Vui lòng chọn số khác.");
+            }
+        }
+        return phone;
     }
 
     @Transactional(readOnly = true)
@@ -180,13 +227,41 @@ public class AuthService {
     }
 
     @Transactional
-    public void sendPhoneVerificationOtp(UUID userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại."));
-
-        if (!user.isActive()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa.");
+    public void sendEmailVerificationOtp(UUID userId) {
+        User user = requireActiveUser(userId);
+        if (user.getEmailVerifiedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email tài khoản này đã được xác thực.");
         }
+
+        String target = user.getEmail().trim().toLowerCase();
+        String otpCode = createOtpChallenge(
+                user.getId(),
+                PURPOSE_EMAIL_VERIFY,
+                target,
+                5,
+                "Vui lòng đợi 60 giây trước khi gửi lại mã OTP."
+        );
+        emailService.sendAccountVerificationOtpEmail(target, otpCode);
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public UserDto verifyEmailWithOtp(UUID userId, String otpCode) {
+        User user = requireActiveUser(userId);
+        String target = user.getEmail().trim().toLowerCase();
+        VerificationChallenge challenge = challengeRepository
+                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(target, PURPOSE_EMAIL_VERIFY)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã xác thực không tồn tại hoặc đã hết hạn."));
+
+        validateAndConsumeChallenge(challenge, otpCode);
+
+        user.setEmailVerifiedAt(Instant.now());
+        User saved = userRepository.save(user);
+        return UserDto.fromEntity(saved);
+    }
+
+    @Transactional
+    public void sendPhoneVerificationOtp(UUID userId) {
+        User user = requireActiveUser(userId);
 
         String phone = normalizePhoneOrNull(user.getPhone());
         if (phone == null || !VN_PHONE_PATTERN.matcher(phone).matches()) {
@@ -198,40 +273,19 @@ public class AuthService {
         }
 
         String canonicalTarget = toPlus84Phone(phone);
-        Optional<VerificationChallenge> latestOpt = challengeRepository
-                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(canonicalTarget, PURPOSE_PHONE_VERIFY);
-
-        if (latestOpt.isPresent() && !latestOpt.get().canResend()) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi 60 giây trước khi gửi lại mã OTP.");
-        }
-
-        String otpCode = String.format("%06d", secureRandom.nextInt(1_000_000));
-        String secretDigest = sha256Hex(otpCode);
-
-        Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES);
-        Instant resendAfter = Instant.now().plus(60, ChronoUnit.SECONDS);
-
-        VerificationChallenge challenge = new VerificationChallenge(
+        String otpCode = createOtpChallenge(
                 user.getId(),
                 PURPOSE_PHONE_VERIFY,
                 canonicalTarget,
-                secretDigest,
-                expiresAt,
-                resendAfter
+                5,
+                "Vui lòng đợi 60 giây trước khi gửi lại mã OTP."
         );
-        challengeRepository.save(challenge);
-
         emailService.sendPhoneVerificationOtpEmail(user.getEmail(), phone, otpCode);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public UserDto verifyPhoneWithOtp(UUID userId, String otpCode) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại."));
-
-        if (!user.isActive()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa.");
-        }
+        User user = requireActiveUser(userId);
 
         String phone = normalizePhoneOrNull(user.getPhone());
         if (phone == null) {
@@ -267,33 +321,17 @@ public class AuthService {
             return;
         }
 
-        Optional<VerificationChallenge> latestOpt = challengeRepository
-                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(target, PURPOSE_PASSWORD_RESET);
-
-        if (latestOpt.isPresent() && !latestOpt.get().canResend()) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi 60 giây trước khi yêu cầu mã OTP mới.");
-        }
-
-        String otpCode = String.format("%06d", secureRandom.nextInt(1_000_000));
-        String secretDigest = sha256Hex(otpCode);
-
-        Instant expiresAt = Instant.now().plus(10, ChronoUnit.MINUTES);
-        Instant resendAfter = Instant.now().plus(60, ChronoUnit.SECONDS);
-
-        VerificationChallenge challenge = new VerificationChallenge(
+        String otpCode = createOtpChallenge(
                 user.getId(),
                 PURPOSE_PASSWORD_RESET,
                 target,
-                secretDigest,
-                expiresAt,
-                resendAfter
+                10,
+                "Vui lòng đợi 60 giây trước khi yêu cầu mã OTP mới."
         );
-        challengeRepository.save(challenge);
-
         emailService.sendOtpEmail(target, otpCode);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public void resetPasswordWithOtp(ResetPasswordRequest req) {
         String target = req.email().trim().toLowerCase();
         VerificationChallenge challenge = challengeRepository
@@ -310,6 +348,43 @@ public class AuthService {
         userRepository.save(user);
 
         log.info("Đặt lại mật khẩu thành công cho tài khoản: {}", target);
+    }
+
+    private User requireActiveUser(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại."));
+
+        if (!user.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa.");
+        }
+        return user;
+    }
+
+    private String createOtpChallenge(UUID userId, String purpose, String target,
+                                      int validMinutes, String cooldownMessage) {
+        Optional<VerificationChallenge> latestOpt = challengeRepository
+                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(target, purpose);
+
+        if (latestOpt.isPresent() && !latestOpt.get().canResend()) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, cooldownMessage);
+        }
+
+        String otpCode = String.format("%06d", secureRandom.nextInt(1_000_000));
+        String secretDigest = sha256Hex(otpCode);
+
+        Instant expiresAt = Instant.now().plus(validMinutes, ChronoUnit.MINUTES);
+        Instant resendAfter = Instant.now().plus(60, ChronoUnit.SECONDS);
+
+        VerificationChallenge challenge = new VerificationChallenge(
+                userId,
+                purpose,
+                target,
+                secretDigest,
+                expiresAt,
+                resendAfter
+        );
+        challengeRepository.save(challenge);
+        return otpCode;
     }
 
     private void validateAndConsumeChallenge(VerificationChallenge challenge, String rawOtpCode) {

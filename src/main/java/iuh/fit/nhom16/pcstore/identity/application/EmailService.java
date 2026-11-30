@@ -7,9 +7,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EmailService {
@@ -21,6 +23,9 @@ public class EmailService {
 
     @Value("${spring.mail.username:}")
     private String fromEmail;
+
+    @Value("${spring.mail.password:}")
+    private String mailPassword;
 
     @Autowired
     public EmailService(@Autowired(required = false) JavaMailSender mailSender,
@@ -39,6 +44,18 @@ public class EmailService {
         dispatchOtpEmail(toEmail, subject, intro, otpCode, 10);
     }
 
+    public void sendAccountVerificationOtpEmail(String toEmail, String otpCode) {
+        String subject = "[PixelCore PC Store] Mã OTP xác thực email tài khoản";
+        String intro = "Chào bạn, đây là mã OTP để xác thực địa chỉ email cho tài khoản PixelCore PC Store của bạn.";
+        dispatchOtpEmail(toEmail, subject, intro, otpCode, 5);
+    }
+
+    public void sendRegistrationOtpEmail(String toEmail, String otpCode) {
+        String subject = "[PixelCore PC Store] Mã OTP xác thực đăng ký tài khoản";
+        String intro = "Chào bạn, vui lòng nhập mã OTP bên dưới để xác thực email và hoàn tất đăng ký tài khoản PixelCore PC Store.";
+        dispatchOtpEmail(toEmail, subject, intro, otpCode, 5);
+    }
+
     public void sendPhoneVerificationOtpEmail(String toEmail, String phone, String otpCode) {
         String subject = "[PixelCore PC Store] Mã OTP xác minh số điện thoại";
         String intro = "Chào bạn, đây là mã xác minh cho số điện thoại nhận hàng " + phone + " trên tài khoản của bạn.";
@@ -47,15 +64,17 @@ public class EmailService {
 
     private void dispatchOtpEmail(String toEmail, String subject, String intro, String otpCode, int validMinutes) {
         boolean isLocalDemo = environment == null || environment.acceptsProfiles(Profiles.of("local", "default", "test", "order-fixtures"));
+        boolean smtpConfigured = mailSender != null
+                && fromEmail != null && !fromEmail.isBlank()
+                && mailPassword != null && !mailPassword.isBlank();
 
-        if (isLocalDemo && (mailSender == null || fromEmail == null || fromEmail.isBlank())) {
-            log.info("[LOCAL DEMO OTP] Đích: {} | Hiệu lực: {} phút | Mã giả lập môi trường dev: {}", toEmail, validMinutes, otpCode);
-            return;
-        }
-
-        if (mailSender == null || fromEmail == null || fromEmail.isBlank()) {
-            log.warn("Chưa cấu hình SMTP spring.mail.username để gửi email xác thực tới {}", toEmail);
-            return;
+        if (!smtpConfigured) {
+            if (isLocalDemo) {
+                log.info("[LOCAL DEMO OTP] Đích: {} | Hiệu lực: {} phút | Mã giả lập môi trường dev: {}", toEmail, validMinutes, otpCode);
+                return;
+            }
+            log.warn("Chưa cấu hình đầy đủ SMTP (spring.mail.username / password) để gửi email tới {}", toEmail);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hệ thống chưa cấu hình dịch vụ gửi email.");
         }
 
         try {
@@ -71,14 +90,15 @@ public class EmailService {
             log.info("Đã gửi email xác thực thành công đến: {}", toEmail);
         } catch (Exception e) {
             log.error("Không thể gửi email qua SMTP tới {}: {}", toEmail, e.getMessage());
-            if (isLocalDemo) {
-                log.info("[LOCAL DEMO OTP - SMTP FALLBACK] Đích: {} | Mã giả lập môi trường dev: {}", toEmail, otpCode);
-            }
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Không thể gửi email qua máy chủ SMTP. Vui lòng kiểm tra cấu hình MAIL_HOST/MAIL_PORT/App Password và thử lại."
+            );
         }
     }
 
     private String buildOtpHtmlContent(String intro, String otpCode, int validMinutes) {
-        return """
+        String template = """
             <!DOCTYPE html>
             <html lang="vi">
             <head>
@@ -102,13 +122,13 @@ public class EmailService {
                         <h1>PIXELCORE PC STORE</h1>
                     </div>
                     <div class="content">
-                        <div class="greeting">%s</div>
+                        <div class="greeting">{{INTRO}}</div>
                         <p style="color: #64748b; font-size: 14px; margin: 0;">Mã xác thực OTP của bạn là:</p>
                         <div class="otp-box">
-                            <span class="otp-code">%s</span>
+                            <span class="otp-code">{{OTP_CODE}}</span>
                         </div>
                         <div class="warning">
-                            Mã OTP này có hiệu lực trong vòng <strong>%d phút</strong>.<br>
+                            Mã OTP này có hiệu lực trong vòng <strong>{{VALID_MINUTES}} phút</strong>.<br>
                             Vì lý do an toàn, vui lòng <strong>không chia sẻ mã này</strong> cho bất kỳ ai khác.<br>
                             Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.
                         </div>
@@ -119,6 +139,10 @@ public class EmailService {
                 </div>
             </body>
             </html>
-            """.formatted(intro, otpCode, validMinutes);
+            """;
+        return template
+                .replace("{{INTRO}}", intro)
+                .replace("{{OTP_CODE}}", otpCode)
+                .replace("{{VALID_MINUTES}}", String.valueOf(validMinutes));
     }
 }

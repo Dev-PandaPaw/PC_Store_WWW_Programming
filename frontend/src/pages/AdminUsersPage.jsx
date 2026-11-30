@@ -411,21 +411,21 @@ export default function AdminUsersPage() {
                         </div>
                       )}
                     </td>
-                    <td style={tableCellStyle}>{item.email}</td>
+                    <td style={tableCellStyle}>
+                      <div>{item.email}</div>
+                      <span
+                        style={{
+                          display: 'block',
+                          fontSize: '0.73rem',
+                          color: item.emailVerified ? '#15803d' : '#b45309',
+                        }}
+                      >
+                        {item.emailVerified ? 'Đã xác minh' : 'Chưa xác minh'}
+                      </span>
+                    </td>
                     <td style={tableCellStyle}>
                       {item.phone ? (
-                        <div>
-                          <span>{item.phone}</span>
-                          <span
-                            style={{
-                              display: 'block',
-                              fontSize: '0.73rem',
-                              color: item.phoneVerified ? '#15803d' : '#b45309',
-                            }}
-                          >
-                            {item.phoneVerified ? 'Đã xác minh' : 'Chưa xác minh'}
-                          </span>
-                        </div>
+                        <span>{item.phone}</span>
                       ) : (
                         <span style={{ color: '#94a3b8' }}>—</span>
                       )}
