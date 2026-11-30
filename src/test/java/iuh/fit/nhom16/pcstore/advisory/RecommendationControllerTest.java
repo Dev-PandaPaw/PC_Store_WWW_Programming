@@ -60,6 +60,14 @@ class RecommendationControllerTest {
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
+    @Test void discoveryAllowsGuestsWithoutReadingAccountData() throws Exception {
+        when(service.discover()).thenReturn(new ProductSemanticRecommendationService.Result(List.of(),"no_match"));
+        mvc.perform(get("/api/v1/recommendations/discover"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.status").value("no_match"));
+        verify(service).discover();
+        verifyNoInteractions(context.getBean(UserRepository.class));
+    }
     @Test void personalizedUsesSessionIdentityAndDoesNotCachePrivateResults() throws Exception {
         mvc.perform(get("/api/v1/recommendations/personalized").with(authentication(token("CUSTOMER")))
                         .param("userId",UUID.randomUUID().toString()))

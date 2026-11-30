@@ -12,7 +12,7 @@ import { ProductCard } from '../components/gear/ProductCard'
 import { useCatalog } from '../contexts/catalogContextStore'
 import { CatalogBoundary } from '../contexts/CatalogContext'
 import { searchProducts } from '../services/productSearch'
-import { useCatalogTracker } from '../hooks/useUserTracker'
+import { useCatalogInteraction, useCatalogTracker } from '../hooks/useUserTracker'
 
 export default function CatalogPage() {
   return <CatalogBoundary><CatalogContent /></CatalogBoundary>
@@ -32,6 +32,7 @@ function CatalogContent() {
 
   const [searchState, setSearchState] = useState({ key: '', products: [], summary: '', mode: '', error: false, pending: false })
   const [attempt, setAttempt] = useState(0)
+  useCatalogInteraction(searchState.key)
   const searchKey = JSON.stringify([draft.trim(), category, sort, dealsOnly, attempt])
   const searching = Boolean(draft.trim()) && (searchState.key !== searchKey || searchState.pending)
   const searchError = Boolean(draft.trim()) && searchState.key === searchKey && searchState.error
@@ -54,8 +55,8 @@ function CatalogContent() {
     if (!draft.trim()) return
     const controller = new AbortController()
     let active = true
-    setSearchState(previous => ({ ...previous, key: searchKey, pending: true, error: false }))
     const timer = setTimeout(() => {
+      setSearchState(previous => ({ ...previous, key: searchKey, pending: true, error: false }))
       searchProducts({ keyword: draft.trim(), category, sort, deals: dealsOnly }, controller.signal)
         .then(result => {
           if (active) setSearchState({ ...result, key: searchKey, pending: false, error: false })

@@ -49,9 +49,10 @@ Mặc định RECOMMENDATION_BEHAVIOR_SOURCE=tracking. Có thể chọn external
 
 ## API và guardrails
 
+- GET /api/v1/recommendations/discover: gợi ý công khai cho khách, truy vấn PgVector theo nhóm card đồ họa, RAM và lưu trữ. Điểm tương đồng đo mức khớp với mô tả nhóm sản phẩm.
 - GET /api/v1/recommendations/personalized: user từ session, kiểm tra ACTIVE, không nhận userId client làm danh tính.
 - GET /api/v1/recommendations/similar/{productId}: public; nguồn phải là linh kiện ACTIVE thuộc storefront.
-- Cả hai nhận selectedProductIds, tối đa 20 UUID. Server đọc lại socket/giá; context mâu thuẫn hoặc thiếu socket trả 400.
+- Personalized và similar nhận selectedProductIds, tối đa 20 UUID. Server đọc lại socket/giá; context mâu thuẫn hoặc thiếu socket trả 400.
 - CPU/mainboard phải khớp socket khi có context; thiếu dữ liệu không xác nhận compatible. Similar không có build thì giữ socket nguồn.
 - socket_match chỉ là kiểm tra socket; chưa xác nhận BIOS/DDR/PSU/kích thước case. Không có context trả needs_verification, nhóm khác not_checked.
 - Kết quả có thể ít hơn 5 sau guardrails; response no-store. Không giữ hàng/đặt hàng, checkout vẫn kiểm tra lại.

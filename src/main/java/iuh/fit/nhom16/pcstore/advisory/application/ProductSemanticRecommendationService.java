@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 public class ProductSemanticRecommendationService {
     public static final int TOP_K = 5;
     public static final double MIN_SIMILARITY = 0.70;
+    private static final List<String> DISCOVERY_CATEGORIES = List.of("vga", "ram", "storage");
     private static final Map<String, String> CATEGORY_SEARCH_TEXT = Map.ofEntries(
             Map.entry("cpu", "Bộ vi xử lý CPU Intel Core hoặc AMD Ryzen, số nhân luồng, xung nhịp GHz, socket LGA1700 hoặc AM5"),
             Map.entry("mainboard", "Bo mạch chủ mainboard PC, chipset Intel B760 hoặc AMD B650, socket LGA1700 hoặc AM5, khe RAM DDR4 DDR5 và M.2 NVMe"),
@@ -92,6 +93,14 @@ public class ProductSemanticRecommendationService {
         if (categories.isEmpty())
             return new Result(List.of(),
                     "insufficient_history");
+        return recommendCategories(categories, context);
+    }
+
+    public Result discover() {
+        return recommendCategories(DISCOVERY_CATEGORIES, List.of());
+    }
+
+    private Result recommendCategories(List<String> categories, List<Item> context) {
         String buildContext = contextText(context);
         List<CategoryQuery> queries = categories.stream()
                 .map(category -> new CategoryQuery(category, CATEGORY_SEARCH_TEXT.get(category) + buildContext))

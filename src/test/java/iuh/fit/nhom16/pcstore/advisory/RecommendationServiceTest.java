@@ -160,4 +160,20 @@ class RecommendationServiceTest {
         when(vectors.similaritySearch(any(SearchRequest.class))).thenReturn(hits);
         assertEquals(5,service.personalized(USER,List.of()).products().size());
     }
+    @Test void discoveryUsesRealScoresAndLiveInventoryWithoutAccountHistory() {
+        var ram=add("ram",100,2,1,"ACTIVE",null);
+        var noStock=add("vga",100,1,1,"ACTIVE",null);
+        var lowScore=add("storage",100,1,0,"ACTIVE",null);
+        var wrongCategory=add("cpu",100,1,0,"ACTIVE","AM5");
+        when(vectors.similaritySearch(any(SearchRequest.class)))
+                .thenReturn(List.of(hit(noStock,.92),hit(wrongCategory,.85)))
+                .thenReturn(List.of(hit(ram,.84)))
+                .thenReturn(List.of(hit(lowScore,.69)));
+
+        var result=service.discover();
+        assertEquals("ok",result.status());
+        assertEquals(List.of(ram.product()),result.products().stream().map(ProductSemanticRecommendationService.Recommendation::product).toList());
+        assertEquals(.84,result.products().getFirst().similarityScore());
+        verifyNoInteractions(behavior);
+    }
 }

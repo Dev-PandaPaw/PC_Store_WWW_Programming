@@ -1,8 +1,22 @@
 import { useEffect, useRef } from 'react'
+import { useAuth } from '../contexts/authContextStore'
 import { sendTrackingEvent } from '../services/tracking'
+import { recordCatalogInteraction } from '../utils/catalogInteractionSession'
 
 // Nguong thoi gian o lai trang de xac nhan do quan tam cao (Dwell Time = 30 giay)
 const DWELL_TIME_THRESHOLD_MS = 30000
+
+export function useCatalogInteraction(interactionId) {
+  const { user, loading } = useAuth()
+  const accountId = user?.id || user?.email
+  const lastRecordedInteraction = useRef()
+
+  useEffect(() => {
+    if (loading || !interactionId || lastRecordedInteraction.current === interactionId) return
+    lastRecordedInteraction.current = interactionId
+    recordCatalogInteraction(accountId)
+  }, [accountId, interactionId, loading])
+}
 
 /**
  * Hook theo doi luot xem chi tiet san pham va thoi gian dung trang

@@ -32,6 +32,24 @@ test('returns empty list when user is not logged in without calling API or stati
   assert.equal(called, 0)
 })
 
+test('loads public semantic suggestions for a guest with scores from the service', async () => {
+  const calls = []
+  const api = loadRecommendations({
+    get: async path => {
+      calls.push(path)
+      return { data: { products: [
+        { product: { id: 'ram-1' }, similarityScore: 0.84 },
+        { product: { id: 'ssd-without-score' } },
+        { product: { id: 'ssd-1' }, similarityScore: 0.78 },
+      ] } }
+    },
+  })
+
+  const products = await api.getGuestRecommendations({ limit: 2 })
+  assert.deepEqual(calls, ['/v1/recommendations/discover'])
+  assert.deepEqual(Array.from(products, product => [product.id, product.similarityPercent]), [['ram-1', 84], ['ssd-1', 78]])
+})
+
 test('returns empty list when personalized API fails instead of static fallback', async () => {
   const storage = new Map([
     ['pc_recent_interests', JSON.stringify([{ category: 'cpu' }])],

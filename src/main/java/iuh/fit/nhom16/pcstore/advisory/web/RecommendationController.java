@@ -32,6 +32,13 @@ public class RecommendationController {
                 .body(recommendations.personalized(accounts.requireActiveUser(authentication),selectedProductIds));
     }
 
+    @GetMapping("/api/v1/recommendations/discover")
+    public ResponseEntity<ProductSemanticRecommendationService.Result> discover() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(recommendations.discover());
+    }
+
 
     // controller tìm kiếm các sản phẩm tương tự đang xem
     @GetMapping("/api/v1/recommendations/similar/{productId}")

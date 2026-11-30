@@ -4,6 +4,18 @@ info:
   version: 1.0.0
   description: Cosine similarity >= 0.70, at most 5 candidates, followed by live catalog inventory and basic socket checks. No order or inventory reservation is created.
 paths:
+  /api/v1/recommendations/discover:
+    get:
+      operationId: discoverRecommendations
+      description: Public semantic suggestions for graphics cards, memory and storage. Uses the live catalog and the same cosine threshold as personalized recommendations.
+      responses:
+        '200':
+          description: Up to five recommendations after guardrails, possibly empty. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503': {description: Embedding, vector store or catalog unavailable}
   /api/v1/recommendations/personalized:
     get:
       operationId: personalizedRecommendations
