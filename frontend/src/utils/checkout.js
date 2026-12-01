@@ -1,4 +1,5 @@
 import { ADMIN_HOME, hasAdminRole } from './authorization.js'
+import { packSelectionId } from './cartPacks.js'
 
 export const SELECTED_CART_STORAGE_KEY = 'pcstore:selectedCartIds'
 
@@ -50,6 +51,30 @@ export function calculateSelectedPreview(items, selectedIds) {
     selectedQuantity: chosen.reduce((sum, item) => sum + item.quantity, 0),
     selectedSubtotal: chosen.reduce((sum, item) => sum + Number(item.price ?? item.unitPrice ?? 0) * item.quantity, 0),
   }
+}
+
+export function checkoutReviewRows(quote, selectedItems) {
+  const cartRowsById = new Map(selectedItems.map(item => [item.id, item]))
+  const remainingLines = new Map(quote.items.map(item => [item.productId, { ...item }]))
+
+  const packs = Object.entries(quote.selectedPacks ?? {}).map(([packId, productIds]) => {
+    const id = packSelectionId(packId)
+    const pack = cartRowsById.get(id)
+    const quantity = pack?.quantity ?? 1
+    const items = productIds.map(productId => {
+      const line = remainingLines.get(productId)
+      line.quantity -= quantity
+      const image = pack?.items.find(part => part.productId === productId)?.image
+      return { productId, name: line.name, unitPrice: line.unitPrice, image, quantity, purchasable: true }
+    })
+    const unitPrice = items.reduce((sum, item) => sum + Number(item.unitPrice), 0)
+    return { id, packId, name: pack?.name ?? 'Custom PC', quantity, unitPrice, items }
+  })
+
+  const products = [...remainingLines.values()]
+    .filter(item => item.quantity > 0)
+    .map(item => ({ ...item, id: item.productId, image: cartRowsById.get(item.productId)?.image }))
+  return [...packs, ...products]
 }
 
 export function isReconfirmationError(error) {

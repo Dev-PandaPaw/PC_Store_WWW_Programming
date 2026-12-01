@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   administrativeAddressError,
   calculateSelectedPreview,
+  checkoutReviewRows,
   invalidatesQuote,
   isReconfirmationError,
   loginDestination,
@@ -112,6 +113,34 @@ test('selective cart preview computes subtotal and quantity only for chosen item
   assert.equal(preview.selectedSkuCount, 2)
   assert.equal(preview.selectedQuantity, 2)
   assert.equal(preview.selectedSubtotal, 3_500_000)
+})
+
+test('checkout review groups quoted parts by pack and keeps separately purchased quantities', () => {
+  const quote = {
+    selectedPacks: { first: ['gpu', 'cpu'], second: ['gpu', 'board'] },
+    items: [
+      { productId: 'gpu', name: 'GPU', sku: 'GPU-1', unitPrice: '12000000', quantity: 4 },
+      { productId: 'cpu', name: 'CPU', unitPrice: '3000000', quantity: 2 },
+      { productId: 'board', name: 'Mainboard', unitPrice: '2500000', quantity: 1 },
+    ],
+  }
+  const selectedItems = [
+    { id: 'pack:first', name: 'Custom PC', quantity: 2, price: 14_000_000, items: [
+      { productId: 'gpu', image: '/gpu.png' },
+      { productId: 'cpu' },
+    ] },
+    { id: 'pack:second', name: 'Custom PC', quantity: 1, items: [] },
+    { id: 'gpu', quantity: 1, image: '/gpu.png' },
+  ]
+
+  const [first, second, product, ...extra] = checkoutReviewRows(quote, selectedItems)
+  assert.deepEqual(extra, [])
+  assert.deepEqual([first.id, first.quantity, first.unitPrice], ['pack:first', 2, 15_000_000])
+  assert.deepEqual(first.items.map(item => [item.productId, item.quantity]), [['gpu', 2], ['cpu', 2]])
+  assert.equal(first.items[0].image, '/gpu.png')
+  assert.deepEqual([second.id, second.quantity, second.unitPrice], ['pack:second', 1, 14_500_000])
+  assert.deepEqual([product.id, product.sku, product.quantity, product.image], ['gpu', 'GPU-1', 1, '/gpu.png'])
+  assert.equal(quote.items[0].quantity, 4)
 })
 
 test('timeout during order placement checks backend idempotency result before allowing retry', async () => {

@@ -89,7 +89,7 @@
 .checkout-items__heading h3 { font-size: 15px; font-weight: 700; }
 .checkout-items__heading > span { font-size: 12px; color: #64748b; }
 .checkout-item { display: flex; align-items: center; gap: 15px; padding: 18px 0; border-bottom: 1px solid #edf2f7; }
-.checkout-item img, .checkout-item__placeholder { border: 1px solid #edf2f7; border-radius: 10px; width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; }
+.checkout-item > img, .checkout-item__placeholder { border: 1px solid #edf2f7; border-radius: 10px; width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; }
 .checkout-item__placeholder { display: grid; place-items: center; color: #94a3b8; background: #f8fafc; }
 .checkout-item > div { flex: 1; min-width: 0; }
 .checkout-item strong { font-size: 13px; font-weight: 650; }

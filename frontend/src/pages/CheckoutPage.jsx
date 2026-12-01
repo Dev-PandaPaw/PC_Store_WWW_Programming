@@ -8,6 +8,7 @@ import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
 import { cartRows, checkoutSelection, hasUnavailableSelection } from '../utils/cartPacks'
 import CartDemoPanel from '../components/CartDemoPanel'
+import CartPackDetails from '../components/CartPackDetails'
 import OrderReference from '../components/OrderReference'
 import AddressSelect from '../components/AddressSelect'
 import provinces from '../data/vietnamDistricts.json'
@@ -19,6 +20,7 @@ import {
   SELECTED_CART_STORAGE_KEY,
   administrativeAddressError,
   calculateSelectedPreview,
+  checkoutReviewRows,
   invalidatesQuote,
   isReconfirmationError,
   mergeCustomerShipping,
@@ -200,19 +202,18 @@ export default function CheckoutPage() {
 
   const remaining = quote ? Math.max(0, Math.ceil((new Date(quote.expiresAt).getTime() - now) / 1000)) : 0
 
-  const requestServerQuote = useCallback(async ({ overrideVoucherCode } = {}) => {
-    const effectiveVoucher = overrideVoucherCode !== undefined ? overrideVoucherCode : voucherCode
+  const requestServerQuote = useCallback(async ({ overrideVoucherCode = voucherCode, overrideCartVersion = cartVersion } = {}) => {
     const payload = {
-      cartVersion,
+      cartVersion: overrideCartVersion,
       ...checkoutSelection(selectedIds),
       shipping,
       shippingMethod,
-      voucherCode: effectiveVoucher.trim() || null,
+      voucherCode: overrideVoucherCode.trim() || null,
       paymentMethod,
     }
     const { data } = await orderApi.quote(payload)
-    return data
-  }, [cartVersion, selectedIds, shipping, shippingMethod, voucherCode, paymentMethod])
+    return { ...data, reviewItems: checkoutReviewRows(data, previewSelection.selectedItems) }
+  }, [cartVersion, selectedIds, previewSelection.selectedItems, shipping, shippingMethod, voucherCode, paymentMethod])
 
   const preview = async event => {
     event.preventDefault()
@@ -326,13 +327,9 @@ export default function CheckoutPage() {
         // Use the freshly loaded cart version instead of the stale render closure.
         const freshCart = await refresh()
         try {
-          const { data } = await orderApi.quote({
-            cartVersion: freshCart?.cartVersion ?? errData.cartVersion ?? cartVersion,
-            ...checkoutSelection(selectedIds),
-            shipping,
-            shippingMethod,
-            voucherCode: invalidVoucher ? null : (voucherCode.trim() || null),
-            paymentMethod,
+          const data = await requestServerQuote({
+            overrideCartVersion: freshCart?.cartVersion ?? errData.cartVersion ?? cartVersion,
+            overrideVoucherCode: invalidVoucher ? '' : voucherCode,
           })
           setQuote(data)
           setNow(Date.now())
@@ -716,18 +713,25 @@ export default function CheckoutPage() {
           <div className="checkout-items">
             <div className="checkout-items__heading">
               <h3>Sản phẩm đặt mua</h3>
-              <span>{quote.items.reduce((sum, item) => sum + item.quantity, 0)} sản phẩm</span>
+              <span>{quote.reviewItems.reduce((sum, item) => sum + item.quantity, 0)} mặt hàng</span>
             </div>
-            {quote.items.map(item => (
-              <div className="checkout-item" key={item.productId}>
-                {items.find(product => product.id === item.productId)?.image ? (
-                  <img src={items.find(product => product.id === item.productId).image} alt="" width="56" height="56" />
+            {quote.reviewItems.map(item => (
+              <div className="checkout-item" key={item.id}>
+                {item.image ? (
+                  <img src={item.image} alt="" width="56" height="56" />
                 ) : (
-                  <span className="checkout-item__placeholder"><Package size={24} /></span>
+                  <span className="checkout-item__placeholder"><Package size={24} aria-hidden="true" /></span>
                 )}
                 <div>
                   <strong>{item.name}</strong>
-                  <span>Mã SKU: {item.sku} · Đơn giá: {formatVND(Number(item.unitPrice))} × {item.quantity}</span>
+                  {item.packId ? (
+                    <>
+                      <span>{item.quantity} bộ · {formatVND(item.unitPrice)}/bộ</span>
+                      <CartPackDetails pack={item} />
+                    </>
+                  ) : (
+                    <span>Mã SKU: {item.sku} · Đơn giá: {formatVND(Number(item.unitPrice))} × {item.quantity}</span>
+                  )}
                 </div>
                 <strong>{formatVND(Number(item.unitPrice) * item.quantity)}</strong>
               </div>
