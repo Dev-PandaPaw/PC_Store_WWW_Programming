@@ -370,7 +370,9 @@ public class OrderService {
         carts.save(cart);
 
         Order order = orders.get(orderId, false);
-        events.publishEvent(new OrderNotification(order.email(), order.code(), order.status().name()));
+        if (order.paymentMethod() == PaymentMethod.COD) {
+            events.publishEvent(OrderNotification.orderPlacedCod(order));
+        }
         log.info("Order created successfully: orderId={}, code={}, customerId={}, status={}, paymentMethod={}, subtotal={}, discount={}, shipping={}, total={}",
                 order.id(), order.code(), actor, order.status(), order.paymentMethod(),
                 order.subtotal(), order.discountAmount(), order.shippingFee(), order.total());
@@ -421,7 +423,7 @@ public class OrderService {
 
         orders.state(order, request.status(), reservation);
         orders.history(id, order.status().name(), request.status().name(), actor, request.reason());
-        events.publishEvent(new OrderNotification(order.email(), order.code(), request.status().name()));
+        events.publishEvent(OrderNotification.statusUpdated(order, request.status().name()));
         log.info("Order state transitioned: orderId={}, actorId={}, from={}, to={}",
                 id, actor, order.status(), request.status());
         return orders.get(id, false);
@@ -516,7 +518,7 @@ public class OrderService {
             orders.state(order, OrderStatus.EXPIRED, "RELEASED");
             orders.paymentStatus(order, "EXPIRED");
             orders.history(id, order.status().name(), "EXPIRED", null, "Hết thời gian chờ");
-            events.publishEvent(new OrderNotification(order.email(), order.code(), "EXPIRED"));
+            events.publishEvent(OrderNotification.statusUpdated(order, "EXPIRED"));
             log.info("Expired unpaid order and released reservation: orderId={}", id);
         }
     }

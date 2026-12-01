@@ -101,6 +101,7 @@ class OrderServiceTest {
         Order created = service.place(actor, "request-vnpay-1", new PlaceRequest(quoteId, PaymentMethod.VNPAY));
         assertEquals(OrderStatus.PENDING_PAYMENT, created.status());
         verify(orders).create(any(), any(), eq(PaymentMethod.VNPAY), eq(OrderStatus.PENDING_PAYMENT), anyString(), eq(now.plus(Duration.ofMinutes(30))));
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -308,6 +309,9 @@ class OrderServiceTest {
         assertEquals(id, service.place(actor, "request-123", new PlaceRequest(quoteId, PaymentMethod.COD)).id());
         verify(orders).create(any(), any(), eq(PaymentMethod.COD), eq(OrderStatus.PENDING_CONFIRMATION), eq("mail"), any());
         verify(orders).reserve(product, 2);
+        verify(events).publishEvent(argThat((Object event) ->
+                event instanceof iuh.fit.nhom16.pcstore.sales.service.OrderNotification notification
+                        && notification.kind() == iuh.fit.nhom16.pcstore.sales.service.OrderNotification.NotificationKind.ORDER_PLACED_COD));
     }
 
     @Test

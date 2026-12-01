@@ -3,8 +3,10 @@ package iuh.fit.nhom16.pcstore.payment.application;
 import iuh.fit.nhom16.pcstore.payment.infrastructure.vnpay.VNPayConfig;
 import iuh.fit.nhom16.pcstore.payment.infrastructure.vnpay.VNPayUtil;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
+import iuh.fit.nhom16.pcstore.sales.service.OrderNotification;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,17 +37,24 @@ public class PaymentService {
 
     private final VNPayConfig vnPayConfig;
     private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher events;
 
     @Autowired
-    public PaymentService(VNPayConfig vnPayConfig, JdbcTemplate jdbc) {
+    public PaymentService(VNPayConfig vnPayConfig, JdbcTemplate jdbc, ApplicationEventPublisher events) {
         this.vnPayConfig = vnPayConfig;
         this.jdbc = jdbc;
+        this.events = events;
+    }
+
+    public PaymentService(VNPayConfig vnPayConfig, JdbcTemplate jdbc) {
+        this(vnPayConfig, jdbc, null);
     }
 
     private record SalesOrderRow(
             UUID id,
             String code,
             UUID customerId,
+            String email,
             BigDecimal total,
             String paymentMethod,
             String status,
@@ -266,6 +275,8 @@ public class PaymentService {
                     """, order.id());
             insertHistory(order.id(), order.status(), order.status(),
                     "VNPay báo thanh toán thành công khi đơn đã " + order.status() + " — chuyển đối soát hoàn tiền (Mã GD: " + safeText(transactionNo) + ")");
+            publishOrderNotification(OrderNotification.paymentReviewRequired(
+                    order.id(), order.email(), order.code(), transactionNo, bankCode, txnRef));
             return CallbackResult.failure(txnRef, order.id(), responseCode, transactionNo, bankCode, rawVnpAmount,
                     "Đơn hàng đã hết hạn trước khi thanh toán hoàn tất. Giao dịch đã được ghi nhận để đối soát hoàn tiền.");
         }
@@ -277,9 +288,17 @@ public class PaymentService {
                 """, order.id());
         insertHistory(order.id(), order.status(), "CONFIRMED",
                 "Thanh toán VNPay Sandbox thành công (Mã GD: " + safeText(transactionNo) + ")");
+        publishOrderNotification(OrderNotification.paymentPaidVnpay(
+                order.id(), order.email(), order.code(), transactionNo, bankCode, txnRef));
 
         return CallbackResult.success(txnRef, order.id(), responseCode, transactionNo, bankCode, rawVnpAmount,
                 "Thanh toán thành công");
+    }
+
+    private void publishOrderNotification(OrderNotification notification) {
+        if (events != null && notification != null) {
+            events.publishEvent(notification);
+        }
     }
 
     private SalesOrderRow lockSalesOrder(UUID orderId) {
@@ -292,7 +311,7 @@ public class PaymentService {
 
     private SalesOrderRow lockSalesOrderOrNull(UUID orderId) {
         return jdbc.query("""
-                SELECT id, code, customer_id, total, payment_method, status, payment_status, expires_at
+                SELECT id, code, customer_id, email, total, payment_method, status, payment_status, expires_at
                 FROM sales_orders
                 WHERE id = ?
                 FOR UPDATE
@@ -302,6 +321,7 @@ public class PaymentService {
                     rs.getObject("id", UUID.class),
                     rs.getString("code"),
                     rs.getObject("customer_id", UUID.class),
+                    rs.getString("email"),
                     rs.getBigDecimal("total"),
                     rs.getString("payment_method"),
                     rs.getString("status"),

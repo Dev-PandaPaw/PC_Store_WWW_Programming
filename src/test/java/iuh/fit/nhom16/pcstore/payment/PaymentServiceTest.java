@@ -4,8 +4,10 @@ import iuh.fit.nhom16.pcstore.payment.application.PaymentService;
 import iuh.fit.nhom16.pcstore.payment.infrastructure.vnpay.VNPayConfig;
 import iuh.fit.nhom16.pcstore.payment.infrastructure.vnpay.VNPayUtil;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
+import iuh.fit.nhom16.pcstore.sales.service.OrderNotification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -30,6 +32,7 @@ class PaymentServiceTest {
 
     private VNPayConfig vnPayConfig;
     private JdbcTemplate jdbc;
+    private ApplicationEventPublisher events;
     private PaymentService service;
 
     @BeforeEach
@@ -42,7 +45,8 @@ class PaymentServiceTest {
         vnPayConfig.setApiUrl("https://sandbox.vnpayment.vn/merchant_webapi/api/transaction");
 
         jdbc = mock(JdbcTemplate.class);
-        service = new PaymentService(vnPayConfig, jdbc);
+        events = mock(ApplicationEventPublisher.class);
+        service = new PaymentService(vnPayConfig, jdbc, events);
     }
 
     @Test
@@ -148,6 +152,7 @@ class PaymentServiceTest {
         ResultSet orderRs = mock(ResultSet.class);
         when(orderRs.getObject("id", UUID.class)).thenReturn(orderId);
         when(orderRs.getString("code")).thenReturn("PC-TEST03");
+        when(orderRs.getString("email")).thenReturn("buyer@example.com");
         when(orderRs.getObject("customer_id", UUID.class)).thenReturn(customerId);
         when(orderRs.getBigDecimal("total")).thenReturn(new BigDecimal("1990000.00"));
         when(orderRs.getString("payment_method")).thenReturn("VNPAY");
@@ -185,6 +190,61 @@ class PaymentServiceTest {
                 eq(orderId));
         verify(jdbc).update(contains("INSERT INTO sales_history"),
                 eq(orderId), eq("PENDING_PAYMENT"), eq("CONFIRMED"), contains("14567890"));
+        verify(events).publishEvent(argThat((Object event) ->
+                event instanceof OrderNotification notification
+                        && notification.kind() == OrderNotification.NotificationKind.PAYMENT_PAID_VNPAY
+                        && orderId.equals(notification.orderId())
+                        && "buyer@example.com".equals(notification.email())
+                        && "PC-TEST03".equals(notification.code())
+                        && "CONFIRMED".equals(notification.status())
+                        && "14567890".equals(notification.transactionNo())
+                        && "NCB".equals(notification.bankCode())
+                        && txnRef.equals(notification.txnRef())));
+    }
+
+    @Test
+    void processVnPayCallbackDoesNotRepublishEmailWhenAttemptAlreadySucceeded() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        String txnRef = UUID.randomUUID().toString();
+
+        ResultSet attemptRs = mock(ResultSet.class);
+        when(attemptRs.getObject("order_id", UUID.class)).thenReturn(orderId);
+        when(attemptRs.getString("reference")).thenReturn(txnRef);
+        when(attemptRs.getBigDecimal("amount")).thenReturn(new BigDecimal("1990000"));
+        when(attemptRs.getString("status")).thenReturn("SUCCESS");
+        when(attemptRs.getString("payment_url")).thenReturn("https://sandbox.vnpayment.vn/...");
+
+        ResultSet orderRs = mock(ResultSet.class);
+        when(orderRs.getObject("id", UUID.class)).thenReturn(orderId);
+        when(orderRs.getString("code")).thenReturn("PC-TEST03");
+        when(orderRs.getString("email")).thenReturn("buyer@example.com");
+        when(orderRs.getObject("customer_id", UUID.class)).thenReturn(customerId);
+        when(orderRs.getBigDecimal("total")).thenReturn(new BigDecimal("1990000.00"));
+        when(orderRs.getString("payment_method")).thenReturn("VNPAY");
+        when(orderRs.getString("status")).thenReturn("CONFIRMED");
+        when(orderRs.getString("payment_status")).thenReturn("PAID");
+        when(orderRs.getTimestamp("expires_at")).thenReturn(Timestamp.from(Instant.now().plus(20, ChronoUnit.MINUTES)));
+
+        when(jdbc.query(contains("FROM sales_payment_attempts"), any(RowMapper.class), eq(txnRef)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(attemptRs, 0)));
+        when(jdbc.query(contains("FROM sales_orders"), any(RowMapper.class), eq(orderId)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(orderRs, 0)));
+
+        Map<String, String> callbackParams = new HashMap<>();
+        callbackParams.put("vnp_Amount", "199000000");
+        callbackParams.put("vnp_BankCode", "NCB");
+        callbackParams.put("vnp_OrderInfo", "Thanh toan don hang PC-TEST03");
+        callbackParams.put("vnp_ResponseCode", "00");
+        callbackParams.put("vnp_TransactionStatus", "00");
+        callbackParams.put("vnp_TransactionNo", "14567890");
+        callbackParams.put("vnp_TxnRef", txnRef);
+        callbackParams.put("vnp_SecureHash", VNPayUtil.hashAllFields(callbackParams, HASH_SECRET));
+
+        PaymentService.CallbackResult result = service.processVnPayCallback(callbackParams);
+
+        assertTrue(result.success());
+        verifyNoInteractions(events);
     }
 
     @Test
