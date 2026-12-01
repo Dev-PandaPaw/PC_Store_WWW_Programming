@@ -463,7 +463,7 @@ export default function ProfilePage() {
             Quản lý thông tin cá nhân, xác minh email tài khoản và địa chỉ nhận hàng mặc định.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.6rem' }}>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
           <Link
             to="/orders"
             style={{
@@ -478,6 +478,21 @@ export default function ProfilePage() {
             }}
           >
             Lịch sử đơn hàng
+          </Link>
+          <Link
+            to="/warranties"
+            style={{
+              padding: '0.55rem 0.95rem',
+              border: '1px solid #cbd5e1',
+              borderRadius: '6px',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            Bảo hành sản phẩm
           </Link>
         </div>
       </div>

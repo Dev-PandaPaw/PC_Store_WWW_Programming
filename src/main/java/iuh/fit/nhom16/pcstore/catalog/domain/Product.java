@@ -40,7 +40,7 @@ public class Product {
     private String status = "ACTIVE";
 
     @Column(name = "warranty_months")
-    private Short warrantyMonths = 12;
+    private Short warrantyMonths = CategoryWarrantyPolicy.FALLBACK_WARRANTY_MONTHS;
 
     @Column(name = "stock_on_hand", nullable = false)
     private Integer stockOnHand = 0;

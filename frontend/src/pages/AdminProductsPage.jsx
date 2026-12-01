@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Check, LoaderCircle, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import http from '../services/http'
+import { defaultWarrantyMonthsForCategory } from '../services/warranties'
 import { syncVectorDatabase } from '../services/vectorSync'
 import '../styles/admin-products.css'
 
 const emptyForm = {
   categoryId: '', sku: '', slug: '', name: '', brand: '', description: '',
-  price: '', stockOnHand: '0', warrantyMonths: '12',
+  price: '', stockOnHand: '0', warrantyMonths: '24',
   spec: {
     cpu: '', gpu: '', ramGb: '', storageGb: '', storageType: '',
     motherboard: '', psu: '', caseName: '', operatingSystem: '',
@@ -98,12 +99,18 @@ export default function AdminProductsPage() {
   }, [products, search, categoryFilter, statusFilter, sortOrder])
 
   const openCreate = () => {
+    const firstCategory = categories[0]
     setEditingProduct(null)
-    setForm({ ...emptyForm, categoryId: categories[0]?.id || '' })
+    setForm({
+      ...emptyForm,
+      categoryId: firstCategory?.id || '',
+      warrantyMonths: String(defaultWarrantyMonthsForCategory(firstCategory?.slug)),
+    })
     setEditorOpen(true)
   }
 
   const openEdit = product => {
+    const fallbackWarranty = defaultWarrantyMonthsForCategory(product.category?.slug)
     setEditingProduct(product)
     setForm({
       categoryId: product.category?.id || '',
@@ -114,7 +121,7 @@ export default function AdminProductsPage() {
       description: product.description || '',
       price: String(product.price ?? ''),
       stockOnHand: String(product.stockOnHand ?? 0),
-      warrantyMonths: String(product.warrantyMonths ?? 12),
+      warrantyMonths: String(Number(product.warrantyMonths) > 0 ? product.warrantyMonths : fallbackWarranty),
       spec: {
         cpu: product.spec?.cpu || '', gpu: product.spec?.gpu || '',
         ramGb: product.spec?.ramGb ?? '', storageGb: product.spec?.storageGb ?? '',
@@ -333,10 +340,23 @@ export default function AdminProductsPage() {
               <div className="admin-editor__grid">
                 <label className="admin-editor__field">Mã SKU<input required maxLength="100" value={form.sku} onChange={event => updateField('sku', event.target.value)} /></label>
                 <label className="admin-editor__field">Slug<input required maxLength="255" value={form.slug} onChange={event => updateField('slug', event.target.value)} /></label>
-                <label className="admin-editor__field">Danh mục<select required value={form.categoryId} onChange={event => updateField('categoryId', event.target.value)}><option value="">{categories.length ? 'Chọn danh mục' : 'Chưa tải được danh mục'}</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoryLoadError && <small className="admin-editor__hint">{categoryLoadError}</small>}</label>
+                <label className="admin-editor__field">Danh mục<select required value={form.categoryId} onChange={event => {
+                  const nextCategoryId = event.target.value
+                  const prevCat = categories.find(category => category.id === form.categoryId)
+                  const nextCat = categories.find(category => category.id === nextCategoryId)
+                  const prevDefault = String(defaultWarrantyMonthsForCategory(prevCat?.slug))
+                  const nextDefault = String(defaultWarrantyMonthsForCategory(nextCat?.slug))
+                  setForm(current => ({
+                    ...current,
+                    categoryId: nextCategoryId,
+                    warrantyMonths: (!editingProduct && (!current.warrantyMonths || current.warrantyMonths === prevDefault))
+                      ? nextDefault
+                      : current.warrantyMonths,
+                  }))
+                }}><option value="">{categories.length ? 'Chọn danh mục' : 'Chưa tải được danh mục'}</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoryLoadError && <small className="admin-editor__hint">{categoryLoadError}</small>}</label>
                 <label className="admin-editor__field">Thương hiệu<input maxLength="255" value={form.brand} onChange={event => updateField('brand', event.target.value)} /></label>
                 <label className="admin-editor__field">Giá bán (₫)<input required type="number" min="1" step="1" value={form.price} onChange={event => updateField('price', event.target.value)} /></label>
-                <label className="admin-editor__field">Bảo hành (tháng)<input type="number" min="0" value={form.warrantyMonths} onChange={event => updateField('warrantyMonths', event.target.value)} /></label>
+                <label className="admin-editor__field">Bảo hành (tháng)<input required type="number" min="1" value={form.warrantyMonths} onChange={event => updateField('warrantyMonths', event.target.value)} /><small className="admin-editor__hint">Chuẩn danh mục: {defaultWarrantyMonthsForCategory(categories.find(category => category.id === form.categoryId)?.slug)} tháng</small></label>
               </div>
               <label className="admin-editor__field admin-editor__field--full">Mô tả<textarea rows="3" value={form.description} onChange={event => updateField('description', event.target.value)} /></label>
 

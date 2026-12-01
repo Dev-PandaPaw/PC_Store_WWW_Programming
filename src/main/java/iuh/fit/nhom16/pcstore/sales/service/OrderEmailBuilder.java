@@ -125,7 +125,7 @@ public class OrderEmailBuilder {
                         <tr>
                             <td class="item-cell">
                                 <div class="item-name">{{ITEM_NAME}}</div>
-                                <div class="item-meta">SKU: {{ITEM_SKU}} &middot; Bảo hành {{WARRANTY}} tháng</div>
+                                <div class="item-meta">SKU: {{ITEM_SKU}} &middot; {{WARRANTY}}</div>
                             </td>
                             <td class="item-qty">{{QTY}}</td>
                             <td class="item-price">{{UNIT_PRICE}}</td>
@@ -134,7 +134,9 @@ public class OrderEmailBuilder {
                         """
                             .replace("{{ITEM_NAME}}", escapeHtml(item.name()))
                             .replace("{{ITEM_SKU}}", escapeHtml(item.sku()))
-                            .replace("{{WARRANTY}}", String.valueOf(item.warrantyMonths()))
+                            .replace("{{WARRANTY}}", item.warrantyMonths() > 0
+                                    ? "Bảo hành " + item.warrantyMonths() + " tháng"
+                                    : "Không áp dụng bảo hành")
                             .replace("{{QTY}}", String.valueOf(item.quantity()))
                             .replace("{{UNIT_PRICE}}", formatVnd(item.unitPrice()))
                             .replace("{{LINE_TOTAL}}", formatVnd(item.subtotal()))
@@ -370,7 +372,7 @@ public class OrderEmailBuilder {
         return "#1d4ed8";
     }
 
-    static String escapeHtml(String value) {
+    public static String escapeHtml(String value) {
         if (value == null) return "";
         return value
                 .replace("&", "&amp;")

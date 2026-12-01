@@ -445,11 +445,11 @@ public class AuthService {
                 || userRepository.existsByPhoneAndIdNot(plus84Form, excludeUserId);
     }
 
-    static boolean isValidVnPhone(String phone) {
+    public static boolean isValidVnPhone(String phone) {
         return phone != null && VN_PHONE_PATTERN.matcher(phone).matches();
     }
 
-    static String normalizePhoneOrNull(String raw) {
+    public static String normalizePhoneOrNull(String raw) {
         if (raw == null) return null;
         String cleaned = raw.trim().replaceAll("[\\s.\\-()]", "");
         if (cleaned.isEmpty()) return null;

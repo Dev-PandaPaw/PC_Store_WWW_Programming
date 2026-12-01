@@ -5,6 +5,7 @@ import iuh.fit.nhom16.pcstore.catalog.api.dto.ProductSpecRequest;
 import iuh.fit.nhom16.pcstore.catalog.domain.CatalogConflictException;
 import iuh.fit.nhom16.pcstore.catalog.domain.CatalogNotFoundException;
 import iuh.fit.nhom16.pcstore.catalog.domain.Category;
+import iuh.fit.nhom16.pcstore.catalog.domain.CategoryWarrantyPolicy;
 import iuh.fit.nhom16.pcstore.catalog.domain.Product;
 import iuh.fit.nhom16.pcstore.catalog.domain.ProductSpec;
 import iuh.fit.nhom16.pcstore.catalog.infrastructure.persistence.CategoryRepository;
@@ -104,7 +105,7 @@ public class CatalogService {
         product.setDescription(normalizeOptional(request.description()));
         product.setPrice(request.price());
         product.setStockOnHand(request.stockOnHand());
-        product.setWarrantyMonths(request.warrantyMonths() == null ? 12 : request.warrantyMonths());
+        product.setWarrantyMonths(CategoryWarrantyPolicy.resolveWarrantyMonths(request.warrantyMonths(), category));
         applySpec(product, request.spec());
     }
 

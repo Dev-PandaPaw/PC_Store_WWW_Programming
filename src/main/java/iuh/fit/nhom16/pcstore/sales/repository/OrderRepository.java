@@ -1,5 +1,6 @@
 package iuh.fit.nhom16.pcstore.sales.repository;
 
+import iuh.fit.nhom16.pcstore.catalog.domain.CategoryWarrantyPolicy;
 import iuh.fit.nhom16.pcstore.catalog.domain.Product;
 import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.*;
 import iuh.fit.nhom16.pcstore.sales.dto.VoucherAdminDtos.Settings;
@@ -23,12 +24,25 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** JPA persistence for the active sales_* checkout aggregate. */
 @Repository("salesJpaOrderRepository")
 @Transactional
 public class OrderRepository {
     private static final int ORDER_PAGE_SIZE = 20;
+    private static final Pattern SHORT_ORDER_CODE_PATTERN = Pattern.compile("^PC-([A-Z0-9]{4})-([A-Z0-9]{4})$");
+
+    public static Optional<String[]> parseShortOrderCodeAffixes(String rawCode) {
+        if (rawCode == null) return Optional.empty();
+        Matcher matcher = SHORT_ORDER_CODE_PATTERN.matcher(rawCode.trim().toUpperCase(Locale.ROOT));
+        if (!matcher.matches()) return Optional.empty();
+        return Optional.of(new String[]{
+                "PC-" + matcher.group(1) + "%",
+                "%" + matcher.group(2)
+        });
+    }
 
     private final EntityManager em;
     private final Clock clock;
@@ -71,7 +85,7 @@ public class OrderRepository {
                     Map.of("productId", id));
         }
         return new Stock(new Line(id, product.getName(), product.getSku(), product.getPrice(), quantity,
-                product.getWarrantyMonths() == null ? 12 : product.getWarrantyMonths()),
+                CategoryWarrantyPolicy.resolveWarrantyMonths(product.getWarrantyMonths(), product.getCategory())),
                 product.getStockOnHand() - product.getReservedQuantity(), product.getStatus(),
                 product.getVersion() == null ? 0 : product.getVersion());
     }
@@ -261,6 +275,50 @@ public class OrderRepository {
         return order(id, lock).view(history(id));
     }
 
+    public List<Order> deliveredOrCompletedOrders(UUID customer) {
+        List<UUID> ids = em.createQuery("""
+                select o.id from CheckoutOrder o
+                where o.customerId = :customer and o.status in :statuses
+                order by o.createdAt desc, o.id
+                """, UUID.class)
+                .setParameter("customer", customer)
+                .setParameter("statuses", List.of(OrderStatus.DELIVERED, OrderStatus.COMPLETED))
+                .setMaxResults(100)
+                .getResultList();
+        return ids.stream().map(id -> get(id, false)).toList();
+    }
+
+    public Optional<Order> findByCodeForCustomer(UUID customer, String code) {
+        if (code == null || code.isBlank()) return Optional.empty();
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        List<UUID> ids = em.createQuery("""
+                select o.id from CheckoutOrder o
+                where o.customerId = :customer and upper(o.code) = :code
+                """, UUID.class)
+                .setParameter("customer", customer)
+                .setParameter("code", normalized)
+                .setMaxResults(1)
+                .getResultList();
+        if (ids.isEmpty()) {
+            Optional<String[]> affixes = parseShortOrderCodeAffixes(normalized);
+            if (affixes.isPresent()) {
+                ids = em.createQuery("""
+                        select o.id from CheckoutOrder o
+                        where o.customerId = :customer
+                          and upper(o.code) like :prefix
+                          and upper(o.code) like :suffix
+                        order by o.createdAt desc, o.id
+                        """, UUID.class)
+                        .setParameter("customer", customer)
+                        .setParameter("prefix", affixes.get()[0])
+                        .setParameter("suffix", affixes.get()[1])
+                        .setMaxResults(1)
+                        .getResultList();
+            }
+        }
+        return ids.isEmpty() ? Optional.empty() : Optional.of(get(ids.getFirst(), false));
+    }
+
     public List<UUID> list(UUID customer, int page) {
         var query = em.createQuery("select o.id from CheckoutOrder o "
                 + (customer == null ? "" : "where o.customerId = :customer ")
@@ -316,7 +374,13 @@ public class OrderRepository {
 
     public void state(Order order, OrderStatus status, String reservation) {
         OrderEntity entity = order(order.id(), true);
-        entity.status = status; entity.reservationStatus = reservation; entity.updatedAt = clock.instant();
+        Instant now = clock.instant();
+        entity.status = status;
+        entity.reservationStatus = reservation;
+        if (status == OrderStatus.DELIVERED || (status == OrderStatus.COMPLETED && entity.deliveredAt == null)) {
+            entity.deliveredAt = now;
+        }
+        entity.updatedAt = now;
         em.flush();
     }
 

@@ -15,8 +15,10 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ProfilePage from "./pages/ProfilePage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminVouchersPage from "./pages/AdminVouchersPage";
+import AdminWarrantiesPage from "./pages/AdminWarrantiesPage";
 import AdminBlogPage from "./pages/AdminBlogPage";
 import AdminVectorsPage from "./pages/AdminVectorsPage";
+import WarrantiesPage from "./pages/WarrantiesPage";
 import BlogPage from "./pages/BlogPage";
 import ArticlePage from "./pages/ArticlePage";
 import ProductDetailPage from "./pages/ProductDetailPage";
@@ -66,6 +68,14 @@ export default function App() {
           <Route path="/checkout/complete" element={<PaymentCompletePage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route
+            path="/warranties"
+            element={
+              <RequireLogin>
+                <WarrantiesPage />
+              </RequireLogin>
+            }
+          />
+          <Route
             path="/account/orders"
             element={<Navigate to="/orders" replace />}
           />
@@ -96,6 +106,7 @@ export default function App() {
           <Route index element={<Navigate to={ADMIN_HOME} replace />} />
           <Route path="products" element={<AdminProductsPage />} />
           <Route path="orders" element={<OrdersPage management />} />
+          <Route path="warranties" element={<AdminWarrantiesPage />} />
           <Route path="vouchers" element={<AdminVouchersPage />} />
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="blog" element={<AdminBlogPage />} />

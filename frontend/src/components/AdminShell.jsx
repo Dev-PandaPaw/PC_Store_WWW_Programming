@@ -73,6 +73,12 @@ export default function AdminShell() {
               Mã giảm giá
             </NavLink>
             <NavLink
+              to="/admin/warranties"
+              className={({ isActive }) => (isActive ? "is-active" : "")}
+            >
+              Bảo hành
+            </NavLink>
+            <NavLink
               to="/admin/users"
               className={({ isActive }) => (isActive ? "is-active" : "")}
             >

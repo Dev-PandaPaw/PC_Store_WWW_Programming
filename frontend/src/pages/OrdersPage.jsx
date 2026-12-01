@@ -32,12 +32,27 @@ const ORDER_STATUS_TONE = {
   EXPIRED: 'negative',
 }
 
-function OrderBreakdown({ order }) {
+function OrderBreakdown({ order, allowWarranty = false }) {
   return (
     <>
       {order.items.map(item => (
         <div className="order-row" key={item.productId}>
-          <span>{item.name} ({item.sku}) × {item.quantity} · {formatVND(Number(item.unitPrice))}</span>
+          <span>
+            {item.name} ({item.sku}) × {item.quantity} · {formatVND(Number(item.unitPrice))}
+            {allowWarranty && item.warrantyMonths > 0 && (
+              <>
+                {' · '}
+                <span style={{ color: '#047857', fontWeight: 600 }}>Bảo hành {item.warrantyMonths} tháng</span>
+                {' · '}
+                <Link
+                  to={`/warranties?orderId=${encodeURIComponent(order.id)}&productId=${encodeURIComponent(item.productId)}`}
+                  style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'underline' }}
+                >
+                  Yêu cầu bảo hành
+                </Link>
+              </>
+            )}
+          </span>
           <strong>{formatVND(Number(item.unitPrice) * item.quantity)}</strong>
         </div>
       ))}
@@ -93,7 +108,16 @@ function CustomerOrderDetails({ id, orderId, hidden }) {
     <div id={id} className="order-list-card__details" hidden={hidden}>
       {order ? (
         <>
-          <OrderBreakdown order={order} />
+          {order.deliveredAt && (
+            <div className="order-row">
+              <span>Thời điểm giao hàng (kích hoạt BH)</span>
+              <span>{new Date(order.deliveredAt).toLocaleString('vi-VN')}</span>
+            </div>
+          )}
+          <OrderBreakdown
+            order={order}
+            allowWarranty={order.status === 'DELIVERED' || order.status === 'COMPLETED'}
+          />
           <OrderHistory order={order} />
         </>
       ) : error ? (
@@ -408,6 +432,7 @@ export default function OrdersPage({ management = false }) {
       <CartDemoPanel />
       <nav className="order-actions">
         <Link to="/cart">Giỏ hàng</Link>
+        <Link to="/warranties">Bảo hành sản phẩm</Link>
         {adminAccess.account && <Link to="/admin/orders">Quản trị đơn</Link>}
         <button disabled={busy || loading} onClick={load}>Tải lại</button>
       </nav>

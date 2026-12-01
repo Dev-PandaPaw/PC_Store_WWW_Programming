@@ -127,6 +127,7 @@ public final class CheckoutEntities {
         @Column(name = "reservation_status") String reservationStatus = "HELD";
         @Version long version;
         @Column(name = "created_at", updatable = false) Instant createdAt;
+        @Column(name = "delivered_at") Instant deliveredAt;
         @Column(name = "updated_at") Instant updatedAt;
         @ElementCollection
         @CollectionTable(name = "sales_order_items", joinColumns = @JoinColumn(name = "order_id"))
@@ -137,12 +138,15 @@ public final class CheckoutEntities {
             id = orderId; copy(quote); code = "PC-" + orderId.toString().replace("-", "");
             quoteId = quote.id(); paymentMethod = payment; status = initialStatus; email = customerEmail;
             expiresAt = expiry; createdAt = now; updatedAt = now;
+            if (initialStatus == OrderStatus.DELIVERED || initialStatus == OrderStatus.COMPLETED) {
+                deliveredAt = now;
+            }
             quote.items().forEach(line -> items.add(new Item(line)));
         }
         Order view(List<History> history) {
             return new Order(id, code, customerId, email, recipient, phone, address, provinceCode, districtCode,
                     wardCode, shippingMethod, paymentMethod, status, paymentStatus, reservationStatus, version,
-                    expiresAt, createdAt, subtotal, shippingFee, taxAmount, voucherCode, voucherRule(),
+                    expiresAt, createdAt, deliveredAt, subtotal, shippingFee, taxAmount, voucherCode, voucherRule(),
                     discountAmount, total, items.stream().map(Item::view).toList(), history);
         }
     }

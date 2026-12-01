@@ -18,6 +18,7 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                 'id', p.id, 'catalogKey', s.catalog_key, 'slug', p.slug, 'name', p.name,
                 'category', c.slug, 'brand', p.brand, 'description', p.description,
                 'price', p.price, 'originalPrice', GREATEST(s.original_price, p.price),
+                'warrantyMonths', p.warranty_months,
                 'specs', s.specs, 'stockOnHand', GREATEST(p.stock_on_hand - p.reserved_quantity, 0),
                 'technicalSpecs', COALESCE(s.provenance->'technicalSpecs','[]'::jsonb),
                 'specSources', COALESCE(s.provenance->'specSources','[]'::jsonb),

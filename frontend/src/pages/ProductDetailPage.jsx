@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, LoaderCircle, ShoppingCart } from 'lucide-react'
+import { ArrowLeft, LoaderCircle, ShieldCheck, ShoppingCart } from 'lucide-react'
+import { defaultWarrantyMonthsForCategory } from '../services/warranties'
 import {
   CATEGORY_LABELS,
 } from '../data/storeData'
@@ -137,6 +138,10 @@ export default function ProductDetailPage() {
               <span key={index}>{spec.label}</span>
             ))}
           </div>
+          <p style={{ margin: '10px 0 0', fontSize: '14px', color: '#047857', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <ShieldCheck size={16} aria-hidden="true" />
+            Bảo hành chính hãng {Number(product.warrantyMonths) > 0 ? product.warrantyMonths : defaultWarrantyMonthsForCategory(product.category)} tháng
+          </p>
 
           <div className="product-detail__purchase">
             <div className="product-detail__quantity-row">

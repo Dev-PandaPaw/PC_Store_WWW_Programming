@@ -302,6 +302,7 @@ public final class OrderDtos {
             long version,
             Instant expiresAt,
             Instant createdAt,
+            Instant deliveredAt,
             BigDecimal subtotal,
             BigDecimal shippingFee,
             BigDecimal taxAmount,
@@ -311,6 +312,19 @@ public final class OrderDtos {
             BigDecimal total,
             List<Line> items,
             List<History> history) {
+
+        public Order(UUID id, String code, UUID customerId, String email, String recipient, String phone,
+                     String address, Integer provinceCode, Integer districtCode, Integer wardCode,
+                     ShippingMethod shippingMethod, PaymentMethod paymentMethod, OrderStatus status,
+                     String paymentStatus, String reservationStatus, long version, Instant expiresAt,
+                     Instant createdAt, BigDecimal subtotal, BigDecimal shippingFee, BigDecimal taxAmount,
+                     String voucherCode, VoucherRuleSnapshot voucherRule, BigDecimal discountAmount,
+                     BigDecimal total, List<Line> items, List<History> history) {
+            this(id, code, customerId, email, recipient, phone, address, provinceCode, districtCode, wardCode,
+                    shippingMethod, paymentMethod, status, paymentStatus, reservationStatus, version, expiresAt,
+                    createdAt, null, subtotal, shippingFee, taxAmount, voucherCode, voucherRule, discountAmount,
+                    total, items, history);
+        }
 
         public Order(UUID id, String code, UUID customerId, String email, String recipient, String phone,
                      String address, PaymentMethod paymentMethod, OrderStatus status, String paymentStatus,
@@ -335,6 +349,7 @@ public final class OrderDtos {
                     version,
                     expiresAt,
                     createdAt,
+                    null,
                     items.stream().map(Line::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add),
                     shippingFee,
                     BigDecimal.ZERO,
