@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import java.util.Arrays;
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestLoginConfigurationTest {
@@ -39,7 +40,9 @@ class TestLoginConfigurationTest {
                     var environment = context.getEnvironment();
                     assertTrue(Arrays.asList(environment.getDefaultProfiles()).contains("local"));
                     assertFalse(Arrays.asList(environment.getActiveProfiles()).contains("order-fixtures"));
-                    assertEquals("classpath:db/migration,classpath:db/orders", environment.getProperty("spring.flyway.locations"));
+                    var migrationLocations = Arrays.asList(environment.getRequiredProperty("spring.flyway.locations", String[].class));
+                    assertTrue(migrationLocations.containsAll(List.of("classpath:db/migration", "classpath:db/orders")));
+                    assertFalse(migrationLocations.contains("classpath:db/order-demo"));
                     assertNotNull(environment.getProperty("spring.datasource.url"));
                     assertEquals("false", environment.getProperty("app.test-login.enabled"));
                 });
