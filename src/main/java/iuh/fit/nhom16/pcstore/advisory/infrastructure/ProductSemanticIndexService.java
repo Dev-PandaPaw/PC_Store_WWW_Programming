@@ -37,7 +37,7 @@ public class ProductSemanticIndexService {
         });
         Set<String> active=new HashSet<>();
         List<Document> changed=new ArrayList<>();
-        for (var item:catalog.indexableProducts()) {
+        for (var item:catalog.activeProductsForIndex()) {
             String id=item.id().toString(); active.add(id);
             String content=item.product().searchable()+". Danh mục: "+item.product().category()
                     +". Giá VND: "+item.product().price()+". Socket: "+Objects.toString(item.socket(),"unknown");

@@ -32,17 +32,17 @@ class SemanticIndexServiceTest {
                 .when(vectors).add(anyList());
         doAnswer(call -> { call.<List<String>>getArgument(0).forEach(indexed::remove); return null; }).when(vectors).delete(anyList());
         var item=RecommendationServiceTest.item("cpu",100,1,0,"ACTIVE","LGA1700");
-        when(catalog.indexableProducts()).thenReturn(List.of(item));
+        when(catalog.activeProductsForIndex()).thenReturn(List.of(item));
         var service=new ProductSemanticIndexService(catalog,vectors,jdbc,"test-model");
         assertEquals(1,service.synchronize().updated());
         assertEquals(0,service.synchronize().updated());
         var old=indexed.get(item.id().toString()); assertEquals("cpu",old.get("category"));
         assertEquals("test-model:768:semantic-v1",old.get("embeddingSignature"));
         var changed=new RecommendationCatalog.Item(item.id(),item.product(),"ACTIVE",1,0,"AM5");
-        when(catalog.indexableProducts()).thenReturn(List.of(changed));
+        when(catalog.activeProductsForIndex()).thenReturn(List.of(changed));
         assertEquals(1,service.synchronize().updated());
         assertNotEquals(old.get("contentHash"),indexed.get(item.id().toString()).get("contentHash"));
-        when(catalog.indexableProducts()).thenReturn(List.of());
+        when(catalog.activeProductsForIndex()).thenReturn(List.of());
         assertEquals(1,service.synchronize().removed()); assertTrue(indexed.isEmpty());
     }
     @Test void busyLockDoesNotCallProviderOrReadCatalog() {

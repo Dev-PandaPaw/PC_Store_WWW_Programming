@@ -11,6 +11,18 @@ import java.util.UUID;
 /** PostgreSQL JSON projections for the storefront, executed through Spring Data JPA. */
 public interface StorefrontDataRepository extends Repository<Product, UUID> {
 
+    String PRODUCT_SPECS_JSON = """
+            COALESCE(s.specs, (
+              SELECT jsonb_agg(jsonb_build_object('label', spec.label) ORDER BY spec.position)
+              FROM (VALUES
+                (1, ps.cpu), (2, ps.gpu), (3, 'RAM ' || ps.ram_gb || ' GB'),
+                (4, 'Lưu trữ ' || ps.storage_gb || ' GB'), (5, ps.storage_type),
+                (6, ps.motherboard), (7, ps.psu), (8, ps.case_name), (9, ps.operating_system)
+              ) AS spec(position, label)
+              WHERE spec.label IS NOT NULL AND BTRIM(spec.label) <> ''
+            ), '[]'::jsonb)
+            """;
+
     @Query(value = """
             SELECT COALESCE(jsonb_agg(filtered.product ORDER BY filtered.position), '[]'::jsonb)::text
             FROM (
@@ -19,15 +31,9 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                 'category', c.slug, 'brand', p.brand, 'description', p.description,
                 'price', p.price, 'originalPrice', GREATEST(s.original_price, p.price),
                 'warrantyMonths', p.warranty_months,
-                'specs', COALESCE(s.specs, (
-                  SELECT jsonb_agg(jsonb_build_object('label', spec.label) ORDER BY spec.position)
-                  FROM (VALUES
-                    (1, ps.cpu), (2, ps.gpu), (3, 'RAM ' || ps.ram_gb || ' GB'),
-                    (4, 'Lưu trữ ' || ps.storage_gb || ' GB'), (5, ps.storage_type),
-                    (6, ps.motherboard), (7, ps.psu), (8, ps.case_name), (9, ps.operating_system)
-                  ) AS spec(position, label)
-                  WHERE spec.label IS NOT NULL AND BTRIM(spec.label) <> ''
-                ), '[]'::jsonb),
+                'specs',
+            """ + PRODUCT_SPECS_JSON + """
+                ,
                 'stockOnHand', GREATEST(p.stock_on_hand - p.reserved_quantity, 0),
                 'technicalSpecs', COALESCE(s.provenance->'technicalSpecs','[]'::jsonb),
                 'specSources', COALESCE(s.provenance->'specSources','[]'::jsonb),

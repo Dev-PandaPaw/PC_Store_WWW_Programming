@@ -9,11 +9,15 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
 
+import static iuh.fit.nhom16.pcstore.catalog.infrastructure.persistence.StorefrontDataRepository.PRODUCT_SPECS_JSON;
+
 @Repository
 public class JdbcRecommendationCatalog implements RecommendationCatalog {
     private static final String SELECT = """
             SELECT p.id,p.slug,p.name,p.brand,p.description,p.price,p.status,p.stock_on_hand,p.reserved_quantity,
-                   c.slug AS category,s.catalog_key,s.original_price,s.specs::text,
+                   c.slug AS category,s.catalog_key,GREATEST(s.original_price,p.price) AS original_price,
+            """ + PRODUCT_SPECS_JSON + """
+                   ::text AS specs,
                    COALESCE(s.provenance->'technicalSpecs','[]'::jsonb)::text AS technical_specs,
                    COALESCE((s.provenance->>'demoCatalog')::boolean,false) AS demo_catalog,
                    COALESCE(to_jsonb(cs)->>'socket',to_jsonb(cs)->'specs'->>'socket') AS socket,
@@ -21,7 +25,8 @@ public class JdbcRecommendationCatalog implements RecommendationCatalog {
                    (SELECT storage_key FROM product_images WHERE product_id=p.id
                     ORDER BY is_cover DESC,sort_order,id LIMIT 1) AS image
             FROM products p JOIN categories c ON c.id=p.category_id
-            JOIN storefront_products s ON s.product_id=p.id
+            LEFT JOIN storefront_products s ON s.product_id=p.id
+            LEFT JOIN product_specs ps ON ps.product_id=p.id
             LEFT JOIN product_component_specs cs ON cs.product_id=p.id
             """;
     private final NamedParameterJdbcTemplate jdbc;
@@ -36,17 +41,22 @@ public class JdbcRecommendationCatalog implements RecommendationCatalog {
         return found;
     }
     @Override public List<Item> indexableProducts() {
-        return query(" WHERE p.status='ACTIVE' AND c.slug IN "
+        return query(" WHERE p.status='ACTIVE' AND s.product_id IS NOT NULL AND c.slug IN "
                 + "('cpu','mainboard','vga','ram','storage','cooling','case','psu','monitor','mouse','keyboard') ORDER BY p.id", Map.of());
     }
+
+    @Override public List<Item> activeProductsForIndex() {
+        return query(" WHERE p.status='ACTIVE' ORDER BY p.id", Map.of());
+    }
+
     private List<Item> query(String where, Map<String, ?> parameters) {
         return jdbc.query(SELECT + where, parameters, (rs, row) -> {
             UUID id = rs.getObject("id", UUID.class);
             int stock = rs.getInt("stock_on_hand"), reserved = rs.getInt("reserved_quantity");
-            long price = rs.getBigDecimal("price").longValueExact();
+            long price = rs.getBigDecimal("price").longValue();
             var product = new StoreProduct(id.toString(), rs.getString("catalog_key"), rs.getString("slug"),
                     rs.getString("name"), rs.getString("category"), rs.getString("brand"), rs.getString("description"),
-                    price, Math.max(price, rs.getBigDecimal("original_price").longValueExact()),
+                    price, rs.getBigDecimal("original_price").longValue(),
                     json.readValue(rs.getString("specs"), new TypeReference<List<StoreProduct.Spec>>() {}),
                     Math.max(0, stock-reserved), rs.getString("image"),
                     json.readValue(rs.getString("technical_specs"),new TypeReference<List<StoreProduct.TechnicalSpec>>() {}),rs.getBoolean("demo_catalog"));

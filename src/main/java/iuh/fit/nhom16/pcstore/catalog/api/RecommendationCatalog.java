@@ -18,4 +18,5 @@ public interface RecommendationCatalog {
     }
     Map<UUID, Item> findAll(Set<UUID> ids);
     List<Item> indexableProducts();
+    List<Item> activeProductsForIndex();
 }

@@ -3,7 +3,13 @@ package iuh.fit.nhom16.pcstore.advisory;
 import iuh.fit.nhom16.pcstore.advisory.application.ProductSemanticRecommendationService;
 import iuh.fit.nhom16.pcstore.advisory.infrastructure.*;
 import iuh.fit.nhom16.pcstore.ai.AiSettings;
+import iuh.fit.nhom16.pcstore.ai.vector.AdminVectorController;
+import iuh.fit.nhom16.pcstore.ai.vector.ProductChunker;
+import iuh.fit.nhom16.pcstore.ai.vector.ProductVectorIngestionService;
+import iuh.fit.nhom16.pcstore.ai.vector.ProductVectorStore;
+import iuh.fit.nhom16.pcstore.catalog.application.StorefrontCatalog;
 import iuh.fit.nhom16.pcstore.catalog.infrastructure.persistence.JdbcRecommendationCatalog;
+import iuh.fit.nhom16.pcstore.catalog.infrastructure.persistence.ProductRepository;
 import iuh.fit.nhom16.pcstore.advisory.api.RecentCategoryProvider;
 import iuh.fit.nhom16.pcstore.ai.vector.VectorStoreConfig;
 import org.junit.jupiter.api.*;
@@ -11,6 +17,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.*;
 import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -65,7 +72,10 @@ class SupabaseRecommendationIntegrationTest {
                 CREATE TABLE categories(id UUID PRIMARY KEY,slug VARCHAR(150));
                 CREATE TABLE products(id UUID PRIMARY KEY,category_id UUID REFERENCES categories(id),slug TEXT,name TEXT,
                     brand TEXT,description TEXT,price NUMERIC(15,2),status TEXT,stock_on_hand INT,reserved_quantity INT);
-                CREATE TABLE storefront_products(product_id UUID PRIMARY KEY REFERENCES products(id),catalog_key TEXT,original_price NUMERIC(15,2),specs JSONB);
+                CREATE TABLE product_specs(product_id UUID PRIMARY KEY REFERENCES products(id), cpu TEXT, gpu TEXT,
+                    ram_gb INT, storage_gb INT, storage_type TEXT, motherboard TEXT, psu TEXT, case_name TEXT, operating_system TEXT);
+                CREATE TABLE storefront_products(product_id UUID PRIMARY KEY REFERENCES products(id),catalog_key TEXT,
+                    original_price NUMERIC(15,2),specs JSONB,provenance JSONB NOT NULL DEFAULT '{}');
                 CREATE TABLE product_images(id UUID PRIMARY KEY,product_id UUID,storage_key TEXT,is_cover BOOLEAN,sort_order INT);
                 """);
         for(String migration:List.of("db/migration/V15__create_user_activity_logs.sql",
@@ -93,7 +103,7 @@ class SupabaseRecommendationIntegrationTest {
         UUID categoryId=UUID.randomUUID(),id=UUID.randomUUID();
         jdbc.update("INSERT INTO categories VALUES (?,?)",categoryId,category);
         jdbc.update("INSERT INTO products VALUES (?,?,?,'Component','Brand','Explicit socket LGA1700',?,'ACTIVE',?,?)",id,categoryId,"fixture-"+id,price,stock,reserved);
-        jdbc.update("INSERT INTO storefront_products VALUES (?,?,?,'[]'::jsonb)",id,"fixture-"+id,price);
+        jdbc.update("INSERT INTO storefront_products (product_id,catalog_key,original_price,specs) VALUES (?,?,?,'[]'::jsonb)",id,"fixture-"+id,price);
         jdbc.update("INSERT INTO product_component_specs VALUES (?,?)",id,socket);
         return id;
     }
@@ -136,6 +146,45 @@ class SupabaseRecommendationIntegrationTest {
         assertEquals("LGA1700",catalog.findAll(Set.of(source)).get(source).socket());
         jdbc.update("UPDATE product_component_specs SET specs='{}'::jsonb WHERE product_id=?",source);
         assertNull(catalog.findAll(Set.of(source)).get(source).socket());
+    }
+    @Test void manualSyncIndexesNewActiveProductsWithoutStorefrontMetadata() {
+        UUID categoryId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        jdbc.update("INSERT INTO categories VALUES (?, 'pc-gaming')", categoryId);
+        jdbc.update("""
+                INSERT INTO products VALUES (?, ?, 'pc-pixelcore', 'PC PixelCore', 'PixelCore',
+                    'Máy tính lắp sẵn', 24900000, 'ACTIVE', 3, 0)
+                """, productId, categoryId);
+        jdbc.update("INSERT INTO product_specs (product_id, ram_gb, storage_gb) VALUES (?, 32, 2000)", productId);
+
+        var index = new ProductSemanticIndexService(catalog, vectors, jdbc, "fixture");
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("semanticIndex", index);
+        var settings = new AiSettings("fixture", "", "", 1000, 10, 100, 1000, false);
+        var ingestion = new ProductVectorIngestionService(mock(ProductRepository.class), new ProductChunker(),
+                mock(ProductVectorStore.class), settings, new DataSourceTransactionManager(datasource),
+                beans.getBeanProvider(ProductSemanticIndexService.class), beans.getBeanProvider(StorefrontCatalog.class));
+        var controller = new AdminVectorController(ingestion);
+
+        var firstSync = transactions.execute(status -> controller.reindex().getBody());
+        assertEquals("SUCCESS", firstSync.status());
+        assertEquals(6, firstSync.documentCount());
+        String content = jdbc.queryForObject("SELECT content FROM product_semantic_vectors WHERE id=?", String.class, productId);
+        assertTrue(content.contains("PC PixelCore"));
+        assertTrue(content.contains("RAM 32 GB"));
+        assertTrue(content.contains("Lưu trữ 2000 GB"));
+        assertTrue(content.contains("Giá VND: 24900000"));
+        assertEquals("pc-gaming", jdbc.queryForObject(
+                "SELECT metadata->>'category' FROM product_semantic_vectors WHERE id=?", String.class, productId));
+
+        jdbc.update("UPDATE products SET price=22900000 WHERE id=?", productId);
+        assertEquals(6, transactions.execute(status -> controller.reindex().getBody()).documentCount());
+        assertTrue(jdbc.queryForObject("SELECT content FROM product_semantic_vectors WHERE id=?", String.class, productId)
+                .contains("Giá VND: 22900000"));
+
+        jdbc.update("UPDATE products SET status='INACTIVE' WHERE id=?", productId);
+        assertEquals(5, transactions.execute(status -> controller.reindex().getBody()).documentCount());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM product_semantic_vectors WHERE id=?", Integer.class, productId));
     }
     @Test @EnabledIfSystemProperty(named="recommendation.live",matches="true")
     void configuredGoogleEmbeddingProduces768FiniteDimensions() {
