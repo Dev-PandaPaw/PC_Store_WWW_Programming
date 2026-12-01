@@ -69,14 +69,60 @@ export function checkoutPurchaseRows(items, selectedIds, quantities) {
   })
 }
 
-export function checkoutReviewRows(quote, selectedItems) {
+export function voucherOrderSubtotal(selectedItems) {
+  return componentItems(selectedCartComponents(selectedItems)).reduce((subtotal, item) => {
+    const unitPriceInHundredths = Math.round(Number(item.unitPrice ?? item.price) * 100)
+    return subtotal + Math.round(unitPriceInHundredths * item.quantity / 100)
+  }, 0)
+}
+
+export function automaticVoucher(vouchers, subtotal, now = Date.now()) {
+  let best = null
+  for (const voucher of vouchers) {
+    if (subtotal < Number(voucher.minOrderSubtotal) || Date.parse(voucher.expiresAt) <= now) continue
+
+    let discount = Math.round(Number(voucher.discountValue))
+    if (voucher.discountType === 'PERCENT') {
+      const rateInBasisPoints = Math.round(Number(voucher.discountValue) * 100)
+      discount = Math.round(subtotal * rateInBasisPoints / 10_000)
+      if (voucher.maxDiscountAmount != null) {
+        discount = Math.min(discount, Math.round(Number(voucher.maxDiscountAmount)))
+      }
+    }
+    discount = Math.min(discount, subtotal)
+    if (discount > (best?.discount ?? 0)) best = { code: voucher.code, discount }
+  }
+  return best
+}
+
+export function checkoutDraftSelection(request) {
+  const productIds = request.selectedProductIds ?? []
+  const packIds = request.selectedPackIds ?? []
+  return {
+    ids: [...productIds, ...packIds.map(packSelectionId)],
+    quantities: {
+      ...request.selectedProductQuantities,
+      ...Object.fromEntries(packIds.map(id => [packSelectionId(id), request.selectedPackQuantities?.[id] ?? 1])),
+    },
+  }
+}
+
+export function checkoutDraftRemaining(expiresAt, now = Date.now()) {
+  return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000))
+}
+
+export function formatDraftRemaining(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+export function checkoutReviewRows(quote, selectedItems, packQuantities = {}) {
   const cartRowsById = new Map(selectedItems.map(item => [item.id, item]))
   const remainingLines = new Map(quote.items.map(item => [item.productId, { ...item }]))
 
   const packs = Object.entries(quote.selectedPacks ?? {}).map(([packId, productIds]) => {
     const id = packSelectionId(packId)
     const pack = cartRowsById.get(id)
-    const quantity = pack?.quantity ?? 1
+    const quantity = packQuantities[packId] ?? pack?.quantity ?? 1
     const items = productIds.map(productId => {
       const line = remainingLines.get(productId)
       line.quantity -= quantity

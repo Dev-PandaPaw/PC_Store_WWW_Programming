@@ -96,7 +96,9 @@ public final class CheckoutEntities {
         @Column(name = "cart_version") long cartVersion;
         @Column(name = "custom_pc_packs", columnDefinition = "text", nullable = false) String customPcPacks = "{}";
         @Column(name = "cart_product_deductions", columnDefinition = "text") String cartProductDeductions;
+        @Column(name = "draft_request", columnDefinition = "text") String draftRequest;
         boolean consumed;
+        boolean superseded;
         @ElementCollection
         @CollectionTable(name = "sales_quote_items", joinColumns = @JoinColumn(name = "quote_id"))
         @OrderBy("productId ASC") List<Item> items = new ArrayList<>();
@@ -114,6 +116,13 @@ public final class CheckoutEntities {
                     subtotal, shippingFee, taxAmount, voucherCode, voucherRule(), discountAmount, total,
                     JSON.readValue(customPcPacks, PACKS_TYPE),
                     cartProductDeductions == null ? null : JSON.readValue(cartProductDeductions, DEDUCTIONS_TYPE));
+        }
+        void saveDraftRequest(QuoteRequest request) {
+            draftRequest = JSON.writeValueAsString(request);
+        }
+
+        CheckoutDraft draft() {
+            return new CheckoutDraft(view(), JSON.readValue(draftRequest, QuoteRequest.class));
         }
     }
 
@@ -169,6 +178,9 @@ public final class CheckoutEntities {
         }
         VoucherView option() {
             return new VoucherView(code, description, discountType, discountValue, minOrderSubtotal, maxDiscountAmount, expiresAt);
+        }
+        VoucherRuleSnapshot rule() {
+            return new VoucherRuleSnapshot(code, discountType, discountValue, minOrderSubtotal, maxDiscountAmount);
         }
     }
 

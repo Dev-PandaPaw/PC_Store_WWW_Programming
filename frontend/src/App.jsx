@@ -12,7 +12,6 @@ import CartPage from "./pages/CartPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import ProfilePage from "./pages/ProfilePage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminVouchersPage from "./pages/AdminVouchersPage";
 import AdminBlogPage from "./pages/AdminBlogPage";
@@ -24,12 +23,13 @@ import NotFoundPage from "./pages/NotFoundPage";
 import PaymentPage from "./pages/PaymentPage";
 import PaymentCompletePage from "./pages/PaymentCompletePage";
 
-import CheckoutPage from "./pages/CheckoutPage";
 import OrdersPage from "./pages/OrdersPage";
 import RequireLogin from "./components/RequireLogin";
 
 import TopProgressBar from "./components/TopProgressBar";
 const BuildShowroomPage = lazy(() => import("./pages/BuildShowroomPage"));
+const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 
 export default function App() {
   const { pathname } = useLocation();
@@ -58,7 +58,9 @@ export default function App() {
             path="/checkout"
             element={
               <RequireLogin>
-                <CheckoutPage />
+                <Suspense fallback={<p className="orders-page" role="status">Đang mở thanh toán…</p>}>
+                  <CheckoutPage />
+                </Suspense>
               </RequireLogin>
             }
           />
@@ -73,7 +75,9 @@ export default function App() {
             path="/account/profile"
             element={
               <RequireLogin>
-                <ProfilePage />
+                <Suspense fallback={<p className="orders-page" role="status">Đang mở hồ sơ…</p>}>
+                  <ProfilePage />
+                </Suspense>
               </RequireLogin>
             }
           />

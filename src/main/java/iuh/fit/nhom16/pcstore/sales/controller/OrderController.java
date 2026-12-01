@@ -48,6 +48,17 @@ public class OrderController {
         return service.quote(actors.resolve(auth, request.getSession()), body);
     }
 
+    @GetMapping("/quotes")
+    public CheckoutDraftPage checkoutDrafts(Authentication auth, HttpServletRequest request,
+                                           @RequestParam(defaultValue = "0") int page) {
+        return service.listCheckoutDrafts(actors.resolve(auth, request.getSession()), page);
+    }
+
+    @GetMapping("/quotes/{id}")
+    public CheckoutDraft checkoutDraft(Authentication auth, HttpServletRequest request, @PathVariable UUID id) {
+        return service.checkoutDraft(actors.resolve(auth, request.getSession()), id);
+    }
+
     @PostMapping
     public Order place(Authentication auth, HttpServletRequest request,
                        @RequestHeader("Idempotency-Key") String key,

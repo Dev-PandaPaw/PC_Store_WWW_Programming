@@ -8,9 +8,11 @@ import { formatVND } from '../utils/cart'
 import '../styles/orders.css'
 import useAdminAccess from '../hooks/useAdminAccess'
 import OrderReference from '../components/OrderReference'
-import { shortOrderCode } from '../utils/checkout'
+import { checkoutDraftRemaining, formatDraftRemaining, shortOrderCode } from '../utils/checkout'
 import { hasAdminRole } from '../utils/authorization'
-import { CalendarDays, MapPin, Package, RefreshCw, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CreditCard, MapPin, Package, RefreshCw, ShoppingCart, X } from 'lucide-react'
+
+const orderDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })
 
 const NEXT_ADMIN_STATUS = {
   PENDING_CONFIRMATION: 'CONFIRMED',
@@ -108,15 +110,114 @@ function CustomerOrderDetails({ id, orderId, hidden }) {
   )
 }
 
-function OrderCard({ order, management, busy, run, onCancel }) {
-  const [reason, setReason] = useState('')
+function CustomerOrderCard({ order, busy, onCancel }) {
   const [showDetails, setShowDetails] = useState(null)
   const detailsId = useId()
+  const cancellable = ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status)
+    && order.paymentStatus !== 'PAID' && Date.parse(order.expiresAt) > Date.now()
+
+  return (
+    <article className="customer-order" aria-label={`Đơn ${shortOrderCode(order.code)}`}>
+      <header className="customer-order__header">
+        <div className="customer-order__identity">
+          <span className="customer-orders__icon"><Package size={21} aria-hidden="true" /></span>
+          <div>
+            <OrderReference code={order.code} />
+            <time dateTime={order.createdAt}>{orderDate.format(new Date(order.createdAt))}</time>
+          </div>
+        </div>
+        <span className={`order-status order-status--${order.status.toLowerCase()}`}>
+          {orderLabels[order.status] || order.status}
+        </span>
+      </header>
+
+      <div className="customer-order__info">
+        {order.address && (
+          <div>
+            <MapPin size={18} aria-hidden="true" />
+            <div>
+              <strong>{order.recipient}</strong>{order.phone && <span> · {order.phone}</span>}
+              <p>{order.address}</p>
+              <p className="customer-order__shipping">{shippingMethodLabels[order.shippingMethod] || 'Vận chuyển nhanh'}</p>
+            </div>
+          </div>
+        )}
+        <div>
+          <CreditCard size={18} aria-hidden="true" />
+          <div>
+            <strong>{paymentMethodLabels[order.paymentMethod] || order.paymentMethod}</strong>
+            <p>{orderLabels[order.paymentStatus] || order.paymentStatus}</p>
+          </div>
+        </div>
+      </div>
+
+      <footer className="customer-order__footer">
+        <div className="customer-order__total">
+          <span>Tổng thanh toán</span><strong>{formatVND(Number(order.total))}</strong>
+        </div>
+        <div className="customer-orders__actions">
+          {cancellable && (
+            <button className="customer-orders__button customer-orders__button--cancel" type="button" disabled={busy} onClick={() => onCancel(order)}>
+              Hủy đơn
+            </button>
+          )}
+          <button
+            className="customer-orders__button customer-orders__button--primary"
+            type="button"
+            aria-expanded={Boolean(showDetails)}
+            aria-controls={showDetails !== null ? detailsId : undefined}
+            onClick={() => setShowDetails(value => !value)}
+          >
+            {showDetails ? 'Thu gọn' : 'Chi tiết đơn'} <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </footer>
+      {showDetails !== null && (
+        <CustomerOrderDetails key={order.version} id={detailsId} orderId={order.id} hidden={!showDetails} />
+      )}
+    </article>
+  )
+}
+
+function CheckoutDraftCard({ draft, now }) {
+  const remaining = checkoutDraftRemaining(draft.expiresAt, now)
+  const expired = draft.expired || remaining === 0
+  return (
+    <article className="customer-order">
+      <header className="customer-order__header">
+        <div className="customer-order__identity">
+          <span className="customer-orders__icon"><Package size={21} aria-hidden="true" /></span>
+          <div>
+            <strong className="customer-order__draft-name">{draft.recipient}</strong>
+            <time dateTime={draft.expiresAt}>Hạn xác nhận {orderDate.format(new Date(draft.expiresAt))}</time>
+          </div>
+        </div>
+        <span className={`order-status order-status--${expired ? 'expired' : 'pending_confirmation'}`}>
+          {expired ? 'Đã hủy do quá hạn' : 'Chờ bạn xác nhận'}
+        </span>
+      </header>
+      <footer className="customer-order__footer">
+        <div className="customer-order__total">
+          <span>Tổng thanh toán</span><strong>{formatVND(Number(draft.total))}</strong>
+        </div>
+        {!expired && (
+          <div className="customer-orders__actions">
+            <span className="customer-order__draft-timer">Còn <strong role="timer">{formatDraftRemaining(remaining)}</strong></span>
+            <Link className="customer-orders__button customer-orders__button--primary" to={`/checkout?draft=${draft.id}`}>
+              Tiếp tục xác nhận
+            </Link>
+          </div>
+        )}
+      </footer>
+    </article>
+  )
+}
+
+function AdminOrderCard({ order, busy, run }) {
+  const [reason, setReason] = useState('')
   const next = NEXT_ADMIN_STATUS[order.status]
-  const cancellable = management
-    ? ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PROCESSING'].includes(order.status) && order.paymentStatus !== 'PAID'
-    : ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status) && order.paymentStatus !== 'PAID' &&
-      Date.parse(order.expiresAt) > Date.now()
+  const cancellable = ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PROCESSING'].includes(order.status)
+    && order.paymentStatus !== 'PAID'
 
   return (
     <article className="order-card order-list-card" aria-label={`Đơn hàng của ${order.recipient}`}>
@@ -146,41 +247,27 @@ function OrderCard({ order, management, busy, run, onCancel }) {
           <p>{order.address}</p>
         </div>
       </div>
-      {management && <OrderBreakdown order={order} />}
+      <OrderBreakdown order={order} />
       <div className="order-row">
         <strong>Tổng thanh toán</strong>
         <strong>{formatVND(Number(order.total))}</strong>
       </div>
-      {management && (
-        <label>
-          Lý do thao tác
-          <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
-        </label>
-      )}
+      <label>
+        Lý do thao tác
+        <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
+      </label>
       <div className="order-actions">
-        {!management && (
-          <button
-            type="button"
-            aria-expanded={Boolean(showDetails)}
-            aria-controls={showDetails !== null ? detailsId : undefined}
-            onClick={() => setShowDetails(value => !value)}
-          >
-            {showDetails ? 'Thu gọn chi tiết' : 'Xem chi tiết và lịch sử'}
-          </button>
-        )}
         {cancellable && (
           <button
             type="button"
-            className={management ? 'admin-list__button admin-list__button--negative' : undefined}
-            disabled={busy || (management && !reason.trim())}
-            onClick={() => management
-              ? run(() => orderApi.transition(order, 'CANCELLED', reason))
-              : onCancel(order)}
+            className="admin-list__button admin-list__button--negative"
+            disabled={busy || !reason.trim()}
+            onClick={() => run(() => orderApi.transition(order, 'CANCELLED', reason))}
           >
             Hủy đơn
           </button>
         )}
-        {management && next && (
+        {next && (
           <button
             type="button"
             className="admin-list__button admin-list__button--primary"
@@ -191,10 +278,7 @@ function OrderCard({ order, management, busy, run, onCancel }) {
           </button>
         )}
       </div>
-      {management && <OrderHistory order={order} />}
-      {!management && showDetails !== null && (
-        <CustomerOrderDetails key={order.version} id={detailsId} orderId={order.id} hidden={!showDetails} />
-      )}
+      <OrderHistory order={order} />
     </article>
   )
 }
@@ -247,7 +331,7 @@ function AdminOrderDetails({ order, busy, error, run, onClose }) {
         </button>
       </header>
       {error && <p className="admin-list__notice admin-list__notice--error" role="alert">{error}</p>}
-      <OrderCard key={`${order.id}:${order.version}`} order={order} management busy={busy} run={run} />
+      <AdminOrderCard key={`${order.id}:${order.version}`} order={order} busy={busy} run={run} />
     </dialog>
   )
 }
@@ -326,9 +410,20 @@ function AdminOrdersList({ orders, loading, busy, error, load, run, page, setPag
 export default function OrdersPage({ management = false }) {
   const { user, loading: authLoading } = useAuth()
   const { demo } = useCart()
-  const adminAccess = useAdminAccess(!management && (hasAdminRole(user) || (!user && Boolean(demo?.userId))))
+  const { search } = useLocation()
+  const viewerId = user?.id || demo?.userId
+  const showDrafts = !management && new URLSearchParams(search).get('view') === 'drafts'
+  return (
+    <OrdersWorkspace key={`${management}:${showDrafts}:${viewerId || ''}`} management={management} viewerId={viewerId} showDrafts={showDrafts}
+      authLoading={authLoading} canCheckAdmin={hasAdminRole(user) || (!user && Boolean(demo?.userId))} />
+  )
+}
+
+function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, showDrafts }) {
+  const adminAccess = useAdminAccess(!management && canCheckAdmin)
   const location = useLocation()
-  const [orders, setOrders] = useState([])
+  const recentOrder = location.state?.recentOrder
+  const [orders, setOrders] = useState(() => !management && !showDrafts && viewerId && recentOrder?.customerId === viewerId ? [recentOrder] : [])
   const [hasNext, setHasNext] = useState(false)
   const [page, setPage] = useState(0)
   const [error, setError] = useState('')
@@ -336,41 +431,57 @@ export default function OrdersPage({ management = false }) {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pendingCancellation, setPendingCancellation] = useState(null)
+  const [draftNow, setDraftNow] = useState(Date.now)
   const activeLoad = useRef(null)
+  const canLoad = management ? !authLoading : Boolean(viewerId)
 
-  const load = useCallback(async () => {
-    if (authLoading) return
+  const load = useCallback(async targetPage => {
+    if (!canLoad) return
     activeLoad.current?.abort()
     const controller = new AbortController()
     activeLoad.current = controller
     setLoading(true)
+    setError('')
     try {
       const { data } = await (management
-        ? orderApi.list(true, page, controller.signal)
-        : orderApi.summaries(page, controller.signal))
+        ? orderApi.list(true, targetPage, controller.signal)
+        : showDrafts ? orderApi.drafts(targetPage, controller.signal) : orderApi.summaries(targetPage, controller.signal))
       if (!controller.signal.aborted) {
         setOrders(management ? data : data.items)
         setHasNext(!management && data.hasNext)
-        setError('')
+        setPage(targetPage)
+        if (showDrafts) setDraftNow(Date.now())
       }
     } catch (err) {
       if (!controller.signal.aborted) {
-        setOrders([])
-        setHasNext(false)
-        setError(orderError(err))
+        if (management || [401, 403].includes(err?.response?.status)) {
+          setOrders([])
+          setHasNext(false)
+        }
+        setError(management ? orderError(err) : err?.response?.data?.detail || 'Không tải được đơn hàng. Vui lòng thử lại.')
       }
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [management, page, authLoading, user?.id, demo?.userId])
+  }, [management, showDrafts, canLoad])
 
   useEffect(() => {
-    setOrders([])
-    setPendingCancellation(null)
-    setNotice('')
-    load()
+    void load(0)
     return () => activeLoad.current?.abort()
   }, [load])
+
+  useEffect(() => {
+    if (!showDrafts) return undefined
+    const deadlines = orders.filter(draft => !draft.expired).map(draft => Date.parse(draft.expiresAt))
+    const latest = Math.max(...deadlines)
+    if (latest <= Date.now()) return undefined
+    const timer = setInterval(() => {
+      const now = Date.now()
+      setDraftNow(now)
+      if (now >= latest) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [showDrafts, orders])
 
   const run = async action => {
     if (busy) return
@@ -380,7 +491,7 @@ export default function OrdersPage({ management = false }) {
     try {
       const { data: updated } = await action()
       if (management) {
-        await load()
+        await load(page)
       } else {
         setOrders(current => current.map(order => order.id === updated.id
           ? { ...order, status: updated.status, paymentStatus: updated.paymentStatus, version: updated.version }
@@ -389,7 +500,7 @@ export default function OrdersPage({ management = false }) {
       }
     } catch (err) {
       const message = orderError(err)
-      await load()
+      await load(page)
       setError(message)
     } finally {
       setBusy(false)
@@ -399,20 +510,28 @@ export default function OrdersPage({ management = false }) {
   if (management) {
     return <AdminOrdersList
       orders={orders} loading={loading} busy={busy} error={error}
-      load={load} run={run} page={page} setPage={setPage}
+      load={() => load(page)} run={run} page={page} setPage={load}
     />
   }
 
   return (
-    <div className="orders-page">
+    <div className="orders-page customer-orders">
       <CartDemoPanel />
-      <nav className="order-actions">
-        <Link to="/cart">Giỏ hàng</Link>
-        {adminAccess.account && <Link to="/admin/orders">Quản trị đơn</Link>}
-        <button disabled={busy || loading} onClick={load}>Tải lại</button>
+      <header className="customer-orders__header">
+        <h1>Đơn hàng của tôi</h1>
+        <nav className="customer-orders__actions" aria-label="Thao tác đơn hàng">
+          <Link className="customer-orders__button" to="/cart"><ShoppingCart size={17} aria-hidden="true" /> Giỏ hàng</Link>
+          {adminAccess.account && <Link className="customer-orders__button" to="/admin/orders">Quản trị đơn</Link>}
+          <button className="customer-orders__button" type="button" disabled={!canLoad || busy || loading} onClick={() => load(page)}>
+            <RefreshCw size={16} className={canLoad && loading ? 'customer-orders__spinning' : undefined} aria-hidden="true" /> Tải lại
+          </button>
+        </nav>
+      </header>
+      <nav className="customer-orders__views" aria-label="Loại đơn hàng">
+        <Link to="/orders" aria-current={!showDrafts ? 'page' : undefined}>Đơn đã đặt</Link>
+        <Link to="/orders?view=drafts" aria-current={showDrafts ? 'page' : undefined}>Đơn đã lưu</Link>
       </nav>
-      <h1>Đơn hàng của tôi</h1>
-      {location.state?.created && (
+      {!showDrafts && location.state?.created && (
         <div className="order-created-notice">
           <p role="status">Đơn hàng đã được tạo thành công.</p>
           <OrderReference code={location.state.created} />
@@ -420,20 +539,41 @@ export default function OrdersPage({ management = false }) {
       )}
       {error && <p className="order-error" role="alert">{error}</p>}
       {notice && <p className="order-created-notice" role="status">{notice}</p>}
-      {loading ? (
-        <p role="status">Đang tải đơn hàng…</p>
-      ) : orders.length === 0 && !error ? (
-        <p>Chưa có đơn hàng ở trang này.</p>
-      ) : (
-        orders.map(order => (
-          <OrderCard key={order.id} order={order} busy={busy} onCancel={setPendingCancellation} />
-        ))
-      )}
-      <div className="order-actions">
-        <button disabled={!page || loading || busy} onClick={() => setPage(page - 1)}>Trang trước</button>
-        <span>Trang {page + 1}</span>
-        <button disabled={!hasNext || loading || busy} onClick={() => setPage(page + 1)}>Trang sau</button>
+      <div className="customer-orders__list" aria-busy={authLoading || (canLoad && loading)}>
+        {!authLoading && !viewerId ? (
+          <div className="customer-orders__empty">
+            <Package size={28} aria-hidden="true" />
+            <p>Đăng nhập để xem đơn hàng của bạn.</p>
+            <Link className="customer-orders__button customer-orders__button--primary" to="/login" state={{ from: '/orders' + location.search }}>Đăng nhập</Link>
+          </div>
+        ) : authLoading || (loading && orders.length === 0) ? (
+          <div className="customer-orders__skeleton" role="status">
+            <span>{showDrafts ? 'Đang tải đơn đã lưu…' : 'Đang tải đơn hàng…'}</span>
+            <div aria-hidden="true"><i /><i /><i /></div>
+          </div>
+        ) : orders.length > 0 ? (
+          showDrafts
+            ? orders.map(draft => <CheckoutDraftCard key={draft.id} draft={draft} now={draftNow} />)
+            : orders.map(order => <CustomerOrderCard key={order.id} order={order} busy={busy || loading} onCancel={setPendingCancellation} />)
+        ) : !error && (
+          <div className="customer-orders__empty">
+            <Package size={28} aria-hidden="true" />
+            <p>{showDrafts ? 'Trang này chưa có đơn đã lưu.' : page ? 'Trang này chưa có đơn hàng.' : 'Bạn chưa có đơn hàng.'}</p>
+            {!page && !showDrafts && <Link className="customer-orders__button customer-orders__button--primary" to="/catalog">Xem sản phẩm</Link>}
+          </div>
+        )}
       </div>
+      {!authLoading && (page > 0 || hasNext) && (
+        <nav className="customer-orders__pagination" aria-label="Phân trang đơn hàng">
+          <button className="customer-orders__button" type="button" disabled={!page || loading || busy} onClick={() => load(page - 1)}>
+            <ChevronLeft size={16} aria-hidden="true" /> Trang trước
+          </button>
+          <span>Trang {page + 1}</span>
+          <button className="customer-orders__button" type="button" disabled={!hasNext || loading || busy} onClick={() => load(page + 1)}>
+            Trang sau <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
       {pendingCancellation && (
         <CancelOrderDialog
           order={pendingCancellation}

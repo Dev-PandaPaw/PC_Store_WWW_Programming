@@ -2,9 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   administrativeAddressError,
+  automaticVoucher,
   calculateSelectedPreview,
+  checkoutDraftRemaining,
+  checkoutDraftSelection,
   checkoutPurchaseRows,
   checkoutReviewRows,
+  formatDraftRemaining,
   invalidatesQuote,
   isReconfirmationError,
   loginDestination,
@@ -13,6 +17,7 @@ import {
   resolveSelectedCartItems,
   shippingFromCustomer,
   shortOrderCode,
+  voucherOrderSubtotal,
 } from '../src/utils/checkout.js'
 import { filterAddresses, selectedAddress, changeProvince, changeDistrict } from '../src/utils/addresses.js'
 import { readFileSync } from 'node:fs'
@@ -164,6 +169,53 @@ test('checkout review groups quoted parts by pack and keeps separately purchased
   assert.deepEqual([second.id, second.quantity, second.unitPrice], ['pack:second', 1, 14_500_000])
   assert.deepEqual([product.id, product.sku, product.quantity, product.image], ['gpu', 'GPU-1', 1, '/gpu.png'])
   assert.equal(quote.items[0].quantity, 4)
+})
+
+test('automatic voucher preview compares the effective discounts on the rounded merchandise subtotal', () => {
+  const subtotal = voucherOrderSubtotal([
+    { id: 'gpu', price: 499_999.75, quantity: 1 },
+    { id: 'pack:pc', packId: 'pc', quantity: 1, items: [
+      { productId: 'gpu', unitPrice: 499_999.75, quantity: 1 },
+      { productId: 'cpu', unitPrice: 99_999.60, quantity: 1 },
+    ] },
+  ])
+  assert.equal(subtotal, 1_100_000)
+  const now = Date.parse('2026-12-01T12:00:00Z')
+  const validUntil = '2026-12-02T12:00:00Z'
+  const vouchers = [
+    { code: 'CAPPED', discountType: 'PERCENT', discountValue: 20, minOrderSubtotal: 0, maxDiscountAmount: 40_000, expiresAt: validUntil },
+    { code: 'FIXED', discountType: 'FIXED', discountValue: 40_000, minOrderSubtotal: 0, expiresAt: validUntil },
+    { code: 'EXPIRED', discountType: 'FIXED', discountValue: 200_000, minOrderSubtotal: 0, expiresAt: '2026-12-01T12:00:00Z' },
+    { code: 'BEST', discountType: 'PERCENT', discountValue: 5.25, minOrderSubtotal: 1_100_000, expiresAt: validUntil },
+  ]
+  assert.deepEqual(automaticVoucher(vouchers, subtotal, now), { code: 'BEST', discount: 57_750 })
+  assert.deepEqual(automaticVoucher(vouchers, subtotal - 1, now), { code: 'CAPPED', discount: 40_000 })
+  assert.equal(automaticVoucher(vouchers, 0, now), null)
+})
+
+test('saved drafts restore pack quantities even when the live cart is unavailable', () => {
+  const selection = checkoutDraftSelection({
+    selectedProductIds: ['gpu'], selectedProductQuantities: { gpu: 1 },
+    selectedPackIds: ['pc', 'other'], selectedPackQuantities: { pc: 2 },
+  })
+  assert.deepEqual(selection, { ids: ['gpu', 'pack:pc', 'pack:other'], quantities: { gpu: 1, 'pack:pc': 2, 'pack:other': 1 } })
+  const quote = {
+    selectedPacks: { pc: ['gpu', 'cpu'] },
+    items: [
+      { productId: 'gpu', name: 'GPU', unitPrice: 100, quantity: 3 },
+      { productId: 'cpu', name: 'CPU', unitPrice: 50, quantity: 2 },
+    ],
+  }
+  const rows = checkoutReviewRows(quote, [], { pc: 2 })
+  assert.deepEqual(rows.map(item => [item.id, item.quantity, item.unitPrice]), [['pack:pc', 2, 150], ['gpu', 1, 100]])
+})
+
+test('saved draft countdown expires at the deadline', () => {
+  const expiry = '2026-12-01T12:10:00Z'
+  const remaining = checkoutDraftRemaining(expiry, Date.parse('2026-12-01T12:01:55.500Z'))
+  assert.equal(formatDraftRemaining(remaining), '8:05')
+  assert.equal(checkoutDraftRemaining(expiry, Date.parse(expiry)), 0)
+  assert.equal(checkoutDraftRemaining(expiry, Date.parse(expiry) + 1000), 0)
 })
 
 test('timeout during order placement checks backend idempotency result before allowing retry', async () => {

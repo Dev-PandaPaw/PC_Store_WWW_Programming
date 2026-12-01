@@ -20,14 +20,19 @@ import { formatVND } from '../utils/cart'
 import {
   SELECTED_CART_STORAGE_KEY,
   administrativeAddressError,
+  automaticVoucher,
   calculateSelectedPreview,
+  checkoutDraftRemaining,
+  checkoutDraftSelection,
   checkoutPurchaseRows,
   checkoutReviewRows,
+  formatDraftRemaining,
   invalidatesQuote,
   isReconfirmationError,
   mergeCustomerShipping,
   placeOrderWithTimeoutCheck,
   shippingFromCustomer,
+  voucherOrderSubtotal,
 } from '../utils/checkout'
 import '../styles/orders.css'
 
@@ -145,6 +150,8 @@ function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, on
 function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }) {
   const disclosure = useRef(null)
   const input = useRef(null)
+  const manualCode = code.trim()
+  const suggested = manualCode ? null : automaticVoucher(vouchers, subtotal)
 
   useEffect(() => {
     if (!error || busy || !disclosure.current) return
@@ -156,7 +163,9 @@ function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }
     <details className="checkout-voucher" ref={disclosure}>
       <summary>
         <Tag size={18} aria-hidden="true" /> <span>Mã giảm giá</span>
-        {code && <span className="checkout-voucher__code">{code}</span>}
+        <span className="checkout-voucher__code" aria-live="polite" title={manualCode || suggested?.code}>
+          {manualCode || (suggested ? `Tự động · ${suggested.code}` : 'Tự động')}
+        </span>
         <ChevronDown className="checkout-voucher__chevron" size={19} aria-hidden="true" />
       </summary>
       <div className="checkout-voucher__body">
@@ -175,18 +184,22 @@ function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }
           />
           {code && (
             <button type="button" className="checkout-voucher-clear" disabled={busy} onClick={() => onCodeChange('')}>
-              Bỏ mã
+              Chọn tự động
             </button>
           )}
         </div>
         {error
           ? <p id="checkout-voucher-error" className="checkout-voucher-error" role="alert">{error}</p>
-          : <p id="checkout-voucher-help" className="checkout-voucher-help">Mức giảm được xác nhận ở bước tính tổng tiền.</p>}
+          : <p id="checkout-voucher-help" className="checkout-voucher-help">
+            {suggested
+              ? `${suggested.code} dự kiến giảm ${formatVND(suggested.discount)}. Mức giảm được xác nhận ở bước tính tổng tiền.`
+              : 'Mã và mức giảm được xác nhận ở bước tính tổng tiền.'}
+          </p>}
         {vouchers.length > 0 && (
           <div className="checkout-voucher-chips">
             {vouchers.map(voucher => {
               const eligible = subtotal >= Number(voucher.minOrderSubtotal)
-              const selected = code === voucher.code
+              const selected = manualCode === voucher.code
               const discount = voucher.discountType === 'PERCENT'
                 ? `Giảm ${voucherPercentage.format(voucher.discountValue)}%`
                 : `Giảm ${formatVND(voucher.discountValue)}`
@@ -219,9 +232,12 @@ export default function CheckoutPage() {
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const customerIdentity = demo?.userId || user?.id || ''
+  const customerIdentity = user?.id || demo?.userId || ''
+  const routeDraftId = new URLSearchParams(location.search).get('draft')
 
-  const selectedIds = useMemo(() => readInitialSelectedIds(location.state), [location.state])
+  const initialIds = useMemo(() => readInitialSelectedIds(location.state), [location.state])
+  const [restoredIds, setRestoredIds] = useState(null)
+  const selectedIds = restoredIds ?? initialIds
   const [purchaseQuantities, setPurchaseQuantities] = useState(() => location.state?.selectedCartQuantities ?? {})
   const [invalidQuantityDrafts, setInvalidQuantityDrafts] = useState(() => new Set())
   const [shipping, setShipping] = useState(() => shippingFromCustomer(user))
@@ -231,7 +247,8 @@ export default function CheckoutPage() {
   const [voucherError, setVoucherError] = useState('')
   const [availableVouchers, setAvailableVouchers] = useState([])
   const [paymentMethod, setPaymentMethod] = useState('COD')
-  const [quote, setQuote] = useState(null)
+  const [savedQuote, setQuote] = useState(null)
+  const quote = savedQuote?.customerId === customerIdentity ? savedQuote : null
   const [created, setCreated] = useState(null)
   const [error, setError] = useState('')
   const [reconfirmNotice, setReconfirmNotice] = useState('')
@@ -239,10 +256,15 @@ export default function CheckoutPage() {
   const [redirectingVnpay, setRedirectingVnpay] = useState(false)
   const [accountLoading, setAccountLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const [draftLoadState, setDraftLoadState] = useState(routeDraftId ? 'loading' : 'ready')
+  const [draftLoadAttempt, setDraftLoadAttempt] = useState(0)
 
   const sending = useRef(false)
   const edited = useRef(new Set())
   const identityRevision = useRef(0)
+  const loadedDraftId = useRef(null)
+  const session = useRef({ location, user })
+  session.current = { location, user }
   const heading = useRef(null)
   const timedOutKeys = useRef(new Set())
 
@@ -254,15 +276,18 @@ export default function CheckoutPage() {
 
   const handleError = useCallback(err => {
     if (err?.response?.status === 401) {
-      navigate('/login', { replace: true, state: { from: '/checkout', checkoutSelection: location.state } })
+      const current = session.current.location
+      navigate('/login', { replace: true, state: { from: '/checkout' + current.search, checkoutSelection: current.state } })
     } else {
       setError(orderError(err))
     }
-  }, [navigate, location.state])
+  }, [navigate])
 
   useEffect(() => {
     let active = true
     edited.current = new Set()
+    loadedDraftId.current = null
+    setRestoredIds(null)
     setQuote(null)
     setCreated(null)
     setError('')
@@ -270,8 +295,8 @@ export default function CheckoutPage() {
     setVoucherError('')
     setAvailableVouchers([])
     setReconfirmNotice('')
-    setShipping(shippingFromCustomer(user))
-    if (authLoading || (!user && !demo?.userId)) return
+    setShipping(shippingFromCustomer(session.current.user))
+    if (authLoading || !customerIdentity) return
     setAccountLoading(true)
     orderApi.account()
       .then(({ data }) => {
@@ -285,7 +310,37 @@ export default function CheckoutPage() {
       .catch(() => { /* vouchers optional */ })
 
     return () => { active = false; identityRevision.current++ }
-  }, [customerIdentity, user, demo?.userId, authLoading, handleError])
+  }, [customerIdentity, authLoading, handleError])
+
+  useEffect(() => {
+    if (!routeDraftId || !customerIdentity || authLoading || loadedDraftId.current === routeDraftId) return undefined
+    const controller = new AbortController()
+    setDraftLoadState('loading')
+    setQuote(null)
+    setError('')
+    orderApi.draft(routeDraftId, controller.signal).then(({ data }) => {
+      if (controller.signal.aborted) return
+      const selection = checkoutDraftSelection(data.request)
+      edited.current = new Set(fields.map(([key]) => key))
+      loadedDraftId.current = data.quote.id
+      setRestoredIds(selection.ids)
+      setPurchaseQuantities(selection.quantities)
+      setInvalidQuantityDrafts(new Set())
+      setShipping(data.request.shipping)
+      setShippingMethod(data.quote.shippingMethod)
+      setPaymentMethod(data.quote.paymentMethod)
+      setVoucherCode(data.request.voucherCode || '')
+      setVoucherError('')
+      setQuote({ ...data.quote, draftRequest: data.request })
+      setNow(Date.now())
+      setDraftLoadState('ready')
+    }).catch(err => {
+      if (controller.signal.aborted) return
+      setDraftLoadState([400, 404, 409].includes(err?.response?.status) ? 'unavailable' : 'failed')
+      handleError(err)
+    })
+    return () => controller.abort()
+  }, [routeDraftId, customerIdentity, authLoading, draftLoadAttempt, handleError])
 
   // Fetch server-authoritative shipping options; zones are resolved by official administrative codes
   useEffect(() => {
@@ -320,6 +375,10 @@ export default function CheckoutPage() {
     [items, selectedIds, purchaseQuantities],
   )
   const selectedItems = previewSelection.selectedItems
+  const reviewItems = useMemo(() => quote
+    ? checkoutReviewRows(quote, items, quote.draftRequest.selectedPackQuantities ?? {})
+    : [], [quote, items])
+  const voucherSubtotal = useMemo(() => voucherOrderSubtotal(selectedItems), [selectedItems])
   const hasInvalidQuantity = selectedItems.some(item => item.quantity > item.purchaseLimit)
     || hasUnavailableSelection(selectedItems)
   const hasInvalidDraft = selectedItems.some(item => invalidQuantityDrafts.has(item.id))
@@ -353,20 +412,25 @@ export default function CheckoutPage() {
     setVoucherError('')
   }
 
-  const remaining = quote ? Math.max(0, Math.ceil((new Date(quote.expiresAt).getTime() - now) / 1000)) : 0
+  const remaining = quote ? checkoutDraftRemaining(quote.expiresAt, now) : 0
 
-  const requestServerQuote = useCallback(async ({ overrideVoucherCode = voucherCode, overrideCartVersion = cartVersion } = {}) => {
+  const requestServerQuote = async ({ overrideVoucherCode = voucherCode, overrideCartVersion = cartVersion, snapshot } = {}) => {
     const payload = {
+      ...(snapshot ?? { ...selectionPayload, shipping, shippingMethod, paymentMethod }),
       cartVersion: overrideCartVersion,
-      ...selectionPayload,
-      shipping,
-      shippingMethod,
       voucherCode: overrideVoucherCode.trim() || null,
-      paymentMethod,
+      replacesQuoteId: loadedDraftId.current,
     }
     const { data } = await orderApi.quote(payload)
-    return { ...data, reviewItems: checkoutReviewRows(data, selectedItems) }
-  }, [cartVersion, selectionPayload, selectedItems, shipping, shippingMethod, voucherCode, paymentMethod])
+    return { ...data, draftRequest: payload }
+  }
+
+  const showQuote = data => {
+    loadedDraftId.current = data.id
+    setQuote(data)
+    setNow(Date.now())
+    navigate(`/checkout?draft=${data.id}`, { replace: true, state: location.state })
+  }
 
   const preview = async event => {
     event.preventDefault()
@@ -395,8 +459,7 @@ export default function CheckoutPage() {
     try {
       const data = await requestServerQuote()
       if (revision === identityRevision.current) {
-        setQuote(data)
-        setNow(Date.now())
+        showQuote(data)
         window.scrollTo(0, 0)
       }
     } catch (err) {
@@ -438,14 +501,15 @@ export default function CheckoutPage() {
     setBusy(true)
     setError('')
     const revision = identityRevision.current
-    const storageKey = `order-key:${quote.id}:${paymentMethod}`
+    const quotedPayment = quote.paymentMethod
+    const storageKey = `order-key:${quote.id}:${quotedPayment}`
     const idempotencyKey = sessionStorage.getItem(storageKey) || crypto.randomUUID()
     sessionStorage.setItem(storageKey, idempotencyKey)
 
     try {
       const { order, recoveredFromTimeout } = await placeOrderWithTimeoutCheck({
         quoteId: quote.id,
-        paymentMethod,
+        paymentMethod: quotedPayment,
         idempotencyKey,
         hadPriorTimeout: timedOutKeys.current.has(idempotencyKey),
         placeRequest: orderApi.place,
@@ -458,7 +522,7 @@ export default function CheckoutPage() {
         ? 'Kết nối bị gián đoạn nhưng đơn hàng đã được tạo thành công trước đó. Hệ thống không tạo thêm đơn trùng.'
         : '')
       try { sessionStorage.removeItem(SELECTED_CART_STORAGE_KEY) } catch { /* ignore */ }
-      await refresh()
+      void refresh()
 
       if (order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID') {
         const redirected = await redirectToVnpay(order.id, order.total)
@@ -483,16 +547,19 @@ export default function CheckoutPage() {
         try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
         // Use the freshly loaded cart version instead of the stale render closure.
         const freshCart = await refresh()
+        if (revision !== identityRevision.current) return
         try {
           const data = await requestServerQuote({
             overrideCartVersion: freshCart?.cartVersion ?? errData.cartVersion ?? cartVersion,
-            overrideVoucherCode: invalidVoucher ? '' : voucherCode,
+            overrideVoucherCode: invalidVoucher ? '' : quote.draftRequest.voucherCode || '',
+            snapshot: quote.draftRequest,
           })
-          setQuote(data)
-          setNow(Date.now())
+          if (revision !== identityRevision.current) return
+          showQuote(data)
           setReconfirmNotice(detailMessage)
         } catch (reQuoteErr) {
           // Re-quote failed (e.g. stock ran out): go back to step 1 and show the real reason.
+          if (revision !== identityRevision.current) return
           setQuote(null)
           setReconfirmNotice(detailMessage)
           handleError(reQuoteErr)
@@ -532,7 +599,20 @@ export default function CheckoutPage() {
       )}
       {error && <p className="order-error" role="alert">{error}</p>}
 
-      {created ? (
+      {draftLoadState === 'loading' ? (
+        <section className="checkout-panel checkout-empty" role="status">
+          <p>Đang mở đơn đã lưu…</p>
+        </section>
+      ) : draftLoadState !== 'ready' ? (
+        <section className="checkout-panel checkout-empty" aria-labelledby="checkout-draft-unavailable">
+          <h2 id="checkout-draft-unavailable">Không mở được đơn đã lưu</h2>
+          {draftLoadState === 'failed' && (
+            <button className="store-button" type="button" onClick={() => setDraftLoadAttempt(value => value + 1)}>Thử tải lại</button>
+          )}
+          <Link className="checkout-back" to="/orders?view=drafts">Xem đơn đã lưu</Link>
+          <Link className="checkout-back" to="/orders">Xem đơn đã đặt</Link>
+        </section>
+      ) : created ? (
         <section className="checkout-panel order-success" aria-labelledby="order-success-title">
           <div className="order-success__icon"><CheckCircle2 size={34} aria-hidden="true" /></div>
           <p className="checkout-eyebrow">CẢM ƠN BẠN ĐÃ CHỌN PIXELCORE</p>
@@ -582,7 +662,15 @@ export default function CheckoutPage() {
                 {redirectingVnpay ? 'Đang chuyển sang VNPay…' : 'Thanh toán qua VNPay ngay'} <ArrowRight size={16} />
               </button>
             )}
-            <Link className={created.paymentMethod === 'VNPAY' && created.paymentStatus !== 'PAID' ? 'checkout-back' : 'store-button'} to="/orders">
+            <Link
+              className={created.paymentMethod === 'VNPAY' && created.paymentStatus !== 'PAID' ? 'checkout-back' : 'store-button'}
+              to="/orders"
+              state={{ recentOrder: {
+                id: created.id, customerId: created.customerId, code: created.code, status: created.status,
+                createdAt: created.createdAt, expiresAt: created.expiresAt, total: created.total, version: created.version,
+                paymentMethod: created.paymentMethod, paymentStatus: created.paymentStatus,
+              } }}
+            >
               Theo dõi đơn hàng <ArrowRight size={16} />
             </Link>
             <Link className="checkout-back" to="/cart">Về giỏ hàng</Link>
@@ -737,7 +825,7 @@ export default function CheckoutPage() {
               code={voucherCode}
               error={voucherError}
               vouchers={availableVouchers}
-              subtotal={previewSelection.selectedSubtotal}
+              subtotal={voucherSubtotal}
               busy={busy}
               onCodeChange={changeVoucher}
             />
@@ -781,9 +869,9 @@ export default function CheckoutPage() {
               <div className="checkout-payment__summary">
                 <CheckCircle2 size={20} aria-hidden="true" />
                 <div>
-                  <strong>{paymentMethodLabels[paymentMethod] || paymentMethod}</strong>
+                  <strong>{paymentMethodLabels[quote.paymentMethod] || quote.paymentMethod}</strong>
                   <small>
-                    {paymentMethod === 'VNPAY'
+                    {quote.paymentMethod === 'VNPAY'
                       ? 'Sau khi tạo đơn, đơn hàng sẽ ở trạng thái Chờ thanh toán để tiến hành thanh toán.'
                       : 'Nhận hàng và thanh toán trực tiếp cho đơn vị vận chuyển.'}
                   </small>
@@ -795,9 +883,9 @@ export default function CheckoutPage() {
           <div className="checkout-items">
             <div className="checkout-items__heading">
               <h3>Sản phẩm đặt mua</h3>
-              <span>{quote.reviewItems.reduce((sum, item) => sum + item.quantity, 0)} mặt hàng</span>
+              <span>{reviewItems.reduce((sum, item) => sum + item.quantity, 0)} mặt hàng</span>
             </div>
-            {quote.reviewItems.map(item => (
+            {reviewItems.map(item => (
               <div className="checkout-item" key={item.id}>
                 {item.image ? (
                   <img src={item.image} alt="" width="56" height="56" />
@@ -846,11 +934,14 @@ export default function CheckoutPage() {
             <span>Tổng thanh toán</span>
             <strong>{formatVND(Number(quote.total))}</strong>
           </div>
-          <p className="checkout-help">
-            {remaining
-              ? `Báo giá có hiệu lực trong ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}.`
-              : 'Báo giá đã hết hạn. Vui lòng quay lại để tính lại tổng tiền.'}
-          </p>
+          <div className="checkout-draft-deadline">
+            <p>
+              {remaining
+                ? <>Xác nhận trong <strong role="timer">{formatDraftRemaining(remaining)}</strong>. Đơn đã được lưu và sẽ tự hủy khi hết hạn.</>
+                : 'Đơn chưa xác nhận đã bị hủy do quá thời hạn.'}
+            </p>
+            <Link to="/orders?view=drafts">Xem đơn đã lưu</Link>
+          </div>
           <div className="checkout-footer">
             <button
               className="checkout-back"
