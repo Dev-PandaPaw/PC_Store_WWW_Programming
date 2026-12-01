@@ -49,12 +49,12 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public Optional<Product> getProductById(UUID id) {
-        return productRepository.findById(id);
+        return productRepository.findById(id).filter(product -> "ACTIVE".equals(product.getStatus()));
     }
 
     @Transactional(readOnly = true)
     public Optional<Product> getProductBySlug(String slug) {
-        return productRepository.findBySlug(slug);
+        return productRepository.findBySlug(slug).filter(product -> "ACTIVE".equals(product.getStatus()));
     }
 
     @Transactional

@@ -1,8 +1,10 @@
 package iuh.fit.nhom16.pcstore.catalog.web;
 
 import iuh.fit.nhom16.pcstore.catalog.application.StorefrontCatalogService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,7 +23,7 @@ public class StorefrontController {
     }
 
     @GetMapping(value = "/api/catalog/storefront", produces = MediaType.APPLICATION_JSON_VALUE)
-    public StorefrontCatalogService.StorefrontResponse getStorefront(
+    public ResponseEntity<StorefrontCatalogService.StorefrontResponse> getStorefront(
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String brand,
@@ -32,9 +34,10 @@ public class StorefrontController {
     ) {
         validate(minPrice, maxPrice, sort, deals);
 
-        return storefrontCatalogService.getStorefront(
+        var storefront = storefrontCatalogService.getStorefront(
                 category, keyword, brand, minPrice, maxPrice,
                 isTrue(deals), sort);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(storefront);
     }
 
     private void validate(BigDecimal minPrice, BigDecimal maxPrice, String sort, String deals) {

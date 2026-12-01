@@ -10,16 +10,11 @@ import {
 import CategoryIcon from '../components/CategoryIcon'
 import { ProductCard } from '../components/gear/ProductCard'
 import { useCatalog } from '../contexts/catalogContextStore'
-import { CatalogBoundary } from '../contexts/CatalogContext'
 import { searchProducts } from '../services/productSearch'
 import { useCatalogInteraction, useCatalogTracker } from '../hooks/useUserTracker'
 
 export default function CatalogPage() {
-  return <CatalogBoundary><CatalogContent /></CatalogBoundary>
-}
-
-function CatalogContent() {
-  const { PRODUCTS } = useCatalog()
+  const { PRODUCTS, revision } = useCatalog()
   const [params, setParams] = useSearchParams()
   const category = params.get('category') || 'ALL'
   const keyword = params.get('keyword') || ''
@@ -33,7 +28,7 @@ function CatalogContent() {
   const [searchState, setSearchState] = useState({ key: '', products: [], summary: '', mode: '', error: false, pending: false })
   const [attempt, setAttempt] = useState(0)
   useCatalogInteraction(searchState.key)
-  const searchKey = JSON.stringify([draft.trim(), category, sort, dealsOnly, attempt])
+  const searchKey = JSON.stringify([draft.trim(), category, sort, dealsOnly, attempt, revision])
   const searching = Boolean(draft.trim()) && (searchState.key !== searchKey || searchState.pending)
   const searchError = Boolean(draft.trim()) && searchState.key === searchKey && searchState.error
 

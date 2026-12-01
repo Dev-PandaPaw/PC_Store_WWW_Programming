@@ -2,79 +2,54 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import http from '../services/http'
 import { matchesCategory, selectFlashDeals, CATEGORIES } from '../data/storeData'
 import { resolveProductImage } from '../assets/productImages'
-import initialProductsRaw from '../data/catalog-core.json'
 import { ARTICLES as initialArticles, mergeArticles } from '../data/articles'
-
-const initialProducts = initialProductsRaw.map((p) => ({
-  ...p,
-  imageKey: p.image,
-  image: resolveProductImage(p.image),
-}))
-
 import { CatalogContext, useCatalog } from './catalogContextStore'
 
 export function CatalogProvider({ children }) {
-  const [data, setData] = useState(() => {
-    try {
-      const cached = localStorage.getItem('pc_catalog_cache')
-      if (cached) {
-        const parsed = JSON.parse(cached)
-        if (Array.isArray(parsed.products) && parsed.products.length > 0) {
-          return {
-            ...parsed,
-            products: parsed.products.map(product => ({
-              ...product,
-              image: resolveProductImage(product.imageKey || product.image),
-            })),
-          }
-        }
-      }
-    } catch {}
-    return {
-      products: initialProducts,
-      articles: initialArticles,
-      categories: CATEGORIES,
-    }
+  const [data, setData] = useState({
+    products: [],
+    articles: initialArticles,
+    categories: CATEGORIES,
   })
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const retry = useCallback(() => setAttempt(value => value + 1), [])
+  const [revision, setRevision] = useState(0)
+  const retry = useCallback(() => {
+    setLoading(true)
+    setError(false)
+    setRevision(value => value + 1)
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener('focus', retry)
+    return () => window.removeEventListener('focus', retry)
+  }, [retry])
 
   useEffect(() => {
     const controller = new AbortController()
     http.get('/catalog/storefront', { signal: controller.signal, timeout: 15000 })
       .then(({ data: fetchedData }) => {
+        if (controller.signal.aborted) return
         if (!Array.isArray(fetchedData.products) || !Array.isArray(fetchedData.articles) || !Array.isArray(fetchedData.categories)) {
           throw new Error('Invalid storefront response')
         }
-        const currentRaw = JSON.stringify({
-          products: fetchedData.products,
-          articles: fetchedData.articles,
-          categories: fetchedData.categories,
+        setData({
+          ...fetchedData,
+          products: fetchedData.products.map(product => ({
+            ...product,
+            imageKey: product.image,
+            image: resolveProductImage(product.image),
+          })),
         })
-        const cachedRaw = localStorage.getItem('pc_catalog_cache')
-
-        // Nếu dữ liệu giống hệt trong cache thì giữ nguyên state, triệt tiêu hoàn toàn nhấp nháy
-        if (cachedRaw !== currentRaw) {
-          const formatted = {
-            ...fetchedData,
-            products: fetchedData.products.map(product => ({
-              ...product,
-              imageKey: product.image,
-              image: resolveProductImage(product.image),
-            })),
-          }
-          setData(formatted)
-          try {
-            localStorage.setItem('pc_catalog_cache', currentRaw)
-          } catch {}
-        }
       })
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setData(previous => ({ ...previous, products: [] }))
+        setError(true)
+      })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [attempt])
+  }, [revision])
 
   const value = useMemo(() => {
     const hasMongoManagedArticles =
@@ -86,9 +61,9 @@ export function CatalogProvider({ children }) {
       FLASH_DEAL_PRODUCTS: selectFlashDeals(data.products),
       findProduct: slug => data.products.find(product => product.slug === slug),
       productsInCategory: category => data.products.filter(product => matchesCategory(product, category)),
-      loading, error, retry,
+      loading, error, retry, revision,
     }
-  }, [data, loading, error, retry])
+  }, [data, loading, error, retry, revision])
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>
 }
@@ -97,11 +72,10 @@ export function CatalogProvider({ children }) {
 
 export function CatalogBoundary({ children }) {
   const { loading, error, retry, PRODUCTS } = useCatalog()
-  // Nếu đã có dữ liệu sản phẩm trong cache, giữ nguyên giao diện hiện tại không bị giật trang
-  if (loading && (!PRODUCTS || PRODUCTS.length === 0)) {
+  if (loading && PRODUCTS.length === 0) {
     return <div className="store-empty" role="status">Đang tải sản phẩm…</div>
   }
-  if (error && (!PRODUCTS || PRODUCTS.length === 0)) {
+  if (error) {
     return (
       <div className="store-empty" role="alert">
         <h2>Chưa tải được dữ liệu cửa hàng</h2>

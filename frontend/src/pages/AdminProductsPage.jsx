@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Check, LoaderCircle, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Check, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react'
+import { useCatalog } from '../contexts/catalogContextStore'
 import http from '../services/http'
 import { defaultWarrantyMonthsForCategory } from '../services/warranties'
-import { syncVectorDatabase } from '../services/vectorSync'
 import '../styles/admin-products.css'
 
 const emptyForm = {
   categoryId: '', sku: '', slug: '', name: '', brand: '', description: '',
-  price: '', stockOnHand: '0', warrantyMonths: '24',
+  price: '', stockOnHand: '0', warrantyMonths: '',
   spec: {
     cpu: '', gpu: '', ramGb: '', storageGb: '', storageType: '',
     motherboard: '', psu: '', caseName: '', operatingSystem: '',
@@ -34,6 +34,7 @@ function getErrorMessage(error) {
 }
 
 export default function AdminProductsPage() {
+  const { retry: refreshStorefront } = useCatalog()
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
@@ -49,7 +50,6 @@ export default function AdminProductsPage() {
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
   const [changingStatus, setChangingStatus] = useState('')
-  const [syncingVector, setSyncingVector] = useState(false)
 
   const loadData = async () => {
     setLoading(true)
@@ -99,18 +99,17 @@ export default function AdminProductsPage() {
   }, [products, search, categoryFilter, statusFilter, sortOrder])
 
   const openCreate = () => {
-    const firstCategory = categories[0]
+    const category = categories[0]
     setEditingProduct(null)
     setForm({
       ...emptyForm,
-      categoryId: firstCategory?.id || '',
-      warrantyMonths: String(defaultWarrantyMonthsForCategory(firstCategory?.slug)),
+      categoryId: category?.id || '',
+      warrantyMonths: String(defaultWarrantyMonthsForCategory(category?.slug)),
     })
     setEditorOpen(true)
   }
 
   const openEdit = product => {
-    const fallbackWarranty = defaultWarrantyMonthsForCategory(product.category?.slug)
     setEditingProduct(product)
     setForm({
       categoryId: product.category?.id || '',
@@ -121,7 +120,9 @@ export default function AdminProductsPage() {
       description: product.description || '',
       price: String(product.price ?? ''),
       stockOnHand: String(product.stockOnHand ?? 0),
-      warrantyMonths: String(Number(product.warrantyMonths) > 0 ? product.warrantyMonths : fallbackWarranty),
+      warrantyMonths: String(Number(product.warrantyMonths) > 0
+        ? product.warrantyMonths
+        : defaultWarrantyMonthsForCategory(product.category?.slug)),
       spec: {
         cpu: product.spec?.cpu || '', gpu: product.spec?.gpu || '',
         ramGb: product.spec?.ramGb ?? '', storageGb: product.spec?.storageGb ?? '',
@@ -134,6 +135,20 @@ export default function AdminProductsPage() {
   }
 
   const updateField = (field, value) => setForm(current => ({ ...current, [field]: value }))
+  const updateCategory = categoryId => {
+    setForm(current => {
+      const previous = categories.find(category => category.id === current.categoryId)
+      const next = categories.find(category => category.id === categoryId)
+      const previousDefault = String(defaultWarrantyMonthsForCategory(previous?.slug))
+      return {
+        ...current,
+        categoryId,
+        warrantyMonths: !editingProduct && (!current.warrantyMonths || current.warrantyMonths === previousDefault)
+          ? String(defaultWarrantyMonthsForCategory(next?.slug))
+          : current.warrantyMonths,
+      }
+    })
+  }
   const updateSpec = (field, value) => setForm(current => ({
     ...current, spec: { ...current.spec, [field]: value },
   }))
@@ -161,6 +176,7 @@ export default function AdminProductsPage() {
         await http.post('/admin/catalog/products', request)
         setNotice({ type: 'success', text: 'Đã thêm sản phẩm mới.' })
       }
+      refreshStorefront()
       setEditorOpen(false)
       await loadData()
     } catch (error) {
@@ -176,28 +192,13 @@ export default function AdminProductsPage() {
     setNotice(null)
     try {
       await http.patch(`/admin/catalog/products/${product.id}/status`, { status: nextStatus })
+      refreshStorefront()
       setProducts(current => current.map(item => item.id === product.id ? { ...item, status: nextStatus } : item))
       setNotice({ type: 'success', text: nextStatus === 'ACTIVE' ? 'Sản phẩm đã được kích hoạt.' : 'Sản phẩm đã được ẩn khỏi cửa hàng.' })
     } catch (error) {
       setNotice({ type: 'error', text: getErrorMessage(error) })
     } finally {
       setChangingStatus('')
-    }
-  }
-
-  const handleSyncVector = async () => {
-    setSyncingVector(true)
-    setNotice(null)
-    try {
-      const { productCount, documentCount } = await syncVectorDatabase()
-      setNotice({
-        type: 'success',
-        text: `Đã đồng bộ ${productCount} sản phẩm (${documentCount} tài liệu vector).`,
-      })
-    } catch (error) {
-      setNotice({ type: 'error', text: `Lỗi đồng bộ Vector AI: ${getErrorMessage(error)}` })
-    } finally {
-      setSyncingVector(false)
     }
   }
 
@@ -210,30 +211,9 @@ export default function AdminProductsPage() {
             <p>Tổng cộng {stats.total} sản phẩm · {stats.active} đang bán · {stats.inactive} đã ẩn hoặc ngừng bán · {stats.lowStock} tồn kho thấp</p>
           )}
         </div>
-        <div className="admin-list__actions">
-          <button
-            type="button"
-            className="admin-list__button"
-            onClick={handleSyncVector}
-            disabled={syncingVector || loading}
-            title="Băm thông số linh kiện và nạp vào Vector Store (Spring AI)"
-          >
-            {syncingVector ? (
-              <>
-                <LoaderCircle className="admin-products__spin" size={16} />
-                <span>Đang đồng bộ...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles size={16} />
-                <span>Đồng bộ Vector AI</span>
-              </>
-            )}
-          </button>
-          <button type="button" className="admin-list__button admin-list__button--primary" onClick={openCreate}>
-            <Plus size={16} /> Thêm sản phẩm
-          </button>
-        </div>
+        <button type="button" className="admin-list__button admin-list__button--primary" onClick={openCreate}>
+          <Plus size={16} /> Thêm sản phẩm
+        </button>
       </header>
 
       {notice && (
@@ -340,20 +320,7 @@ export default function AdminProductsPage() {
               <div className="admin-editor__grid">
                 <label className="admin-editor__field">Mã SKU<input required maxLength="100" value={form.sku} onChange={event => updateField('sku', event.target.value)} /></label>
                 <label className="admin-editor__field">Slug<input required maxLength="255" value={form.slug} onChange={event => updateField('slug', event.target.value)} /></label>
-                <label className="admin-editor__field">Danh mục<select required value={form.categoryId} onChange={event => {
-                  const nextCategoryId = event.target.value
-                  const prevCat = categories.find(category => category.id === form.categoryId)
-                  const nextCat = categories.find(category => category.id === nextCategoryId)
-                  const prevDefault = String(defaultWarrantyMonthsForCategory(prevCat?.slug))
-                  const nextDefault = String(defaultWarrantyMonthsForCategory(nextCat?.slug))
-                  setForm(current => ({
-                    ...current,
-                    categoryId: nextCategoryId,
-                    warrantyMonths: (!editingProduct && (!current.warrantyMonths || current.warrantyMonths === prevDefault))
-                      ? nextDefault
-                      : current.warrantyMonths,
-                  }))
-                }}><option value="">{categories.length ? 'Chọn danh mục' : 'Chưa tải được danh mục'}</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoryLoadError && <small className="admin-editor__hint">{categoryLoadError}</small>}</label>
+                <label className="admin-editor__field">Danh mục<select required value={form.categoryId} onChange={event => updateCategory(event.target.value)}><option value="">{categories.length ? 'Chọn danh mục' : 'Chưa tải được danh mục'}</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoryLoadError && <small className="admin-editor__hint">{categoryLoadError}</small>}</label>
                 <label className="admin-editor__field">Thương hiệu<input maxLength="255" value={form.brand} onChange={event => updateField('brand', event.target.value)} /></label>
                 <label className="admin-editor__field">Giá bán (₫)<input required type="number" min="1" step="1" value={form.price} onChange={event => updateField('price', event.target.value)} /></label>
                 <label className="admin-editor__field">Bảo hành (tháng)<input required type="number" min="1" value={form.warrantyMonths} onChange={event => updateField('warrantyMonths', event.target.value)} /><small className="admin-editor__hint">Chuẩn danh mục: {defaultWarrantyMonthsForCategory(categories.find(category => category.id === form.categoryId)?.slug)} tháng</small></label>

@@ -19,7 +19,16 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                 'category', c.slug, 'brand', p.brand, 'description', p.description,
                 'price', p.price, 'originalPrice', GREATEST(s.original_price, p.price),
                 'warrantyMonths', p.warranty_months,
-                'specs', s.specs, 'stockOnHand', GREATEST(p.stock_on_hand - p.reserved_quantity, 0),
+                'specs', COALESCE(s.specs, (
+                  SELECT jsonb_agg(jsonb_build_object('label', spec.label) ORDER BY spec.position)
+                  FROM (VALUES
+                    (1, ps.cpu), (2, ps.gpu), (3, 'RAM ' || ps.ram_gb || ' GB'),
+                    (4, 'Lưu trữ ' || ps.storage_gb || ' GB'), (5, ps.storage_type),
+                    (6, ps.motherboard), (7, ps.psu), (8, ps.case_name), (9, ps.operating_system)
+                  ) AS spec(position, label)
+                  WHERE spec.label IS NOT NULL AND BTRIM(spec.label) <> ''
+                ), '[]'::jsonb),
+                'stockOnHand', GREATEST(p.stock_on_hand - p.reserved_quantity, 0),
                 'technicalSpecs', COALESCE(s.provenance->'technicalSpecs','[]'::jsonb),
                 'specSources', COALESCE(s.provenance->'specSources','[]'::jsonb),
                 'specNotes', COALESCE(s.provenance->'specNotes','[]'::jsonb),
@@ -31,11 +40,12 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                 CASE WHEN :sort = 'price-asc' THEN p.price END ASC,
                 CASE WHEN :sort = 'price-desc' THEN p.price END DESC,
                 CASE WHEN :sort = 'name' THEN p.name END ASC,
-                s.sort_order ASC, p.id
+                s.sort_order ASC NULLS LAST, p.id
               ) AS position
-              FROM storefront_products s
-              JOIN products p ON p.id = s.product_id
+              FROM products p
               JOIN categories c ON c.id = p.category_id
+              LEFT JOIN storefront_products s ON s.product_id = p.id
+              LEFT JOIN product_specs ps ON ps.product_id = p.id
               WHERE p.status = 'ACTIVE'
                 AND (
                   CAST(:category AS text) IS NULL
@@ -49,7 +59,9 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                     END
                 )
                 AND (CAST(:keyword AS text) IS NULL OR
-                     CONCAT_WS(' ', p.name, p.sku, p.brand, s.specs::text) ILIKE CONCAT('%', :keyword, '%'))
+                     CONCAT_WS(' ', p.name, p.sku, p.brand, s.specs::text,
+                               ps.cpu, ps.gpu, ps.storage_type, ps.motherboard, ps.psu, ps.case_name,
+                               ps.operating_system) ILIKE CONCAT('%', :keyword, '%'))
                 AND (CAST(:brand AS text) IS NULL OR COALESCE(p.brand, '') ILIKE CONCAT('%', :brand, '%'))
                 AND (CAST(:minPrice AS numeric) IS NULL OR p.price >= :minPrice)
                 AND (CAST(:maxPrice AS numeric) IS NULL OR p.price <= :maxPrice)
@@ -58,7 +70,7 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                 CASE WHEN :sort = 'price-asc' THEN p.price END ASC,
                 CASE WHEN :sort = 'price-desc' THEN p.price END DESC,
                 CASE WHEN :sort = 'name' THEN p.name END ASC,
-                s.sort_order ASC, p.id
+                s.sort_order ASC NULLS LAST, p.id
             ) filtered
             """, nativeQuery = true)
     String findStorefrontProductsJson(
@@ -76,7 +88,7 @@ public interface StorefrontDataRepository extends Repository<Product, UUID> {
                                      ORDER BY c.name), '[]'::jsonb)::text
             FROM categories c
             WHERE EXISTS (
-              SELECT 1 FROM products p JOIN storefront_products s ON s.product_id = p.id
+              SELECT 1 FROM products p
               WHERE p.category_id = c.id AND p.status = 'ACTIVE'
             )
             """, nativeQuery = true)
