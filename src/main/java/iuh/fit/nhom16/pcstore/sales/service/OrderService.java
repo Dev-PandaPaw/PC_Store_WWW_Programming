@@ -2,7 +2,6 @@ package iuh.fit.nhom16.pcstore.sales.service;
 
 import iuh.fit.nhom16.pcstore.cart.model.CartSession;
 import iuh.fit.nhom16.pcstore.cart.repository.CartRepository;
-import iuh.fit.nhom16.pcstore.pcbuild.PcBuildCheckoutGuard;
 import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.*;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
 import iuh.fit.nhom16.pcstore.sales.model.OrderStatus;
@@ -35,16 +34,14 @@ public class OrderService {
     private final OrderActorResolver actors;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    private final PcBuildCheckoutGuard buildCheckout;
 
     public OrderService(OrderRepository orders, CartRepository carts, OrderActorResolver actors,
-                        ApplicationEventPublisher events, Clock clock, PcBuildCheckoutGuard buildCheckout) {
+                        ApplicationEventPublisher events, Clock clock) {
         this.orders = orders;
         this.carts = carts;
         this.actors = actors;
         this.events = events;
         this.clock = clock;
-        this.buildCheckout = buildCheckout;
     }
 
     public Account account(UUID actor) {
@@ -87,7 +84,10 @@ public class OrderService {
         CartSession cart = carts.lock(actor);
         requireValidCartVersion(cart, request.cartVersion());
 
-        Map<UUID, Integer> selectedItems = resolveSelectedCartItems(cart, request.selectedProductIds());
+        boolean all = request.selectedProductIds() == null && request.selectedPackIds() == null;
+        var selectedPacks = resolveSelectedPacks(cart, request.selectedPackIds(), all);
+        var selectedItems = resolveSelectedCartItems(cart,
+                all ? null : Objects.requireNonNullElse(request.selectedProductIds(), List.of()), selectedPacks);
         List<Line> lines = new ArrayList<>();
         List<Map<String, Object>> itemIssues = new ArrayList<>();
         for (var entry : selectedItems.entrySet().stream()
@@ -115,10 +115,6 @@ public class OrderService {
             }
         }
         throwIfAnyProductIssues(itemIssues);
-
-        if (selectedItems.keySet().equals(cart.quantities().keySet())) {
-            buildCheckout.requireReady(cart, lines);
-        }
 
         BigDecimal subtotal = sumSubtotal(lines);
         BigDecimal taxAmount = BigDecimal.ZERO;
@@ -154,7 +150,8 @@ public class OrderService {
                 pricing.voucherCode(),
                 pricing.voucherCode() == null ? null : voucherRule,
                 pricing.discountAmount(),
-                pricing.total());
+                pricing.total(),
+                selectedPacks);
 
         orders.saveQuote(quote);
         log.info("Order quote created: quoteId={}, customerId={}, items={}, provinceCode={}, districtCode={}, shippingMethod={}, voucher={}, subtotal={}, discount={}, shipping={}, total={}",
@@ -188,17 +185,7 @@ public class OrderService {
             throw OrderException.conflict("EMPTY_ORDER_ITEMS", "Đơn hàng không có sản phẩm nào được chọn.");
         }
 
-        // Verify all selected items in the quote still exist in the customer's cart with sufficient quantity,
-        // WITHOUT rejecting or wiping unrelated items/quantities added in another tab!
-        for (Line line : quote.items()) {
-            Integer inCart = cart.quantities().get(line.productId());
-            if (inCart == null || inCart < line.quantity()) {
-                throw OrderException.conflict(
-                        "CART_SELECTION_CHANGED",
-                        "Sản phẩm \"" + line.name() + "\" trong giỏ hàng đã thay đổi hoặc bị xóa ở phiên khác. Vui lòng xác nhận lại đơn hàng.",
-                        Map.of("reconfirmationRequired", true, "productId", line.productId()));
-            }
-        }
+        Map<UUID, Integer> orderedSingles = verifyQuotedCartSelection(cart, quote);
 
         // Revalidate every product in deterministic UUID order under FOR UPDATE lock
         List<Line> sortedLines = sorted(quote.items());
@@ -314,12 +301,6 @@ public class OrderService {
                     Map.of("reconfirmationRequired", true, "recalculatedPricing", livePricing));
         }
 
-        Set<UUID> quotedProductIds = new LinkedHashSet<>();
-        quote.items().forEach(item -> quotedProductIds.add(item.productId()));
-        if (quotedProductIds.equals(cart.quantities().keySet())) {
-            buildCheckout.requireReady(cart, quote.items());
-        }
-
         // Atomic inventory reservation across all ordered lines inside the single transaction
         for (Line line : sortedLines) {
             orders.reserve(line.productId(), line.quantity());
@@ -366,7 +347,7 @@ public class OrderService {
 
         // Deduct ONLY the purchased items & quantities from the cart, preserving unselected items
         // and any extra quantities or new products added in another browser tab!
-        deductOrderedItemsFromCart(cart, quote.items());
+        deductOrderedItemsFromCart(cart, orderedSingles, quote.selectedPacks().keySet());
         carts.save(cart);
 
         Order order = orders.get(orderId, false);
@@ -533,39 +514,66 @@ public class OrderService {
         return orders.findVoucher(order.voucherCode()).map(OrderRepository.Voucher::toRuleSnapshot).orElse(null);
     }
 
-    private void deductOrderedItemsFromCart(CartSession cart, List<Line> orderedLines) {
-        for (Line line : orderedLines) {
-            Integer current = cart.quantities().get(line.productId());
-            if (current != null) {
-                int remaining = current - line.quantity();
-                if (remaining > 0) {
-                    cart.quantities().put(line.productId(), remaining);
-                } else {
-                    cart.quantities().remove(line.productId());
-                }
+    private Map<UUID, Integer> verifyQuotedCartSelection(CartSession cart, Quote quote) {
+        Map<UUID, Integer> singles = new LinkedHashMap<>();
+        quote.items().forEach(line -> singles.put(line.productId(), line.quantity()));
+        for (var entry : quote.selectedPacks().entrySet()) {
+            if (!entry.getValue().equals(cart.packs().get(entry.getKey()))) {
+                throw OrderException.conflict("CART_SELECTION_CHANGED",
+                        "Bộ Custom PC đã thay đổi hoặc bị xóa. Vui lòng xác nhận lại đơn hàng.",
+                        Map.of("reconfirmationRequired", true));
+            }
+            entry.getValue().forEach(id -> singles.merge(id, -1, Integer::sum));
+        }
+        for (var line : quote.items()) {
+            if (cart.quantities().getOrDefault(line.productId(), 0) < singles.get(line.productId())) {
+                throw OrderException.conflict("CART_SELECTION_CHANGED",
+                        "Sản phẩm \"" + line.name() + "\" trong giỏ đã thay đổi. Vui lòng xác nhận lại đơn hàng.",
+                        Map.of("reconfirmationRequired", true, "productId", line.productId()));
             }
         }
-        if (cart.quantities().isEmpty()) {
-            cart.clearBuildCheckout();
-        }
+        return singles;
+    }
+
+    private void deductOrderedItemsFromCart(CartSession cart, Map<UUID, Integer> singles, Set<UUID> packIds) {
+        singles.forEach((id, quantity) -> {
+            if (quantity > 0) {
+                cart.quantities().computeIfPresent(id, (key, current) -> current.equals(quantity) ? null : current - quantity);
+            }
+        });
+        packIds.forEach(cart.packs()::remove);
         cart.incrementVersion();
     }
 
-    private Map<UUID, Integer> resolveSelectedCartItems(CartSession cart, List<UUID> selectedProductIds) {
-        if (cart.quantities().isEmpty()) {
+    private Map<UUID, List<UUID>> resolveSelectedPacks(CartSession cart, List<UUID> ids, boolean all) {
+        if (all) return new LinkedHashMap<>(cart.packs());
+        Map<UUID, List<UUID>> selected = new LinkedHashMap<>();
+        for (UUID id : Objects.requireNonNullElse(ids, List.<UUID>of())) {
+            List<UUID> parts = cart.packs().get(id);
+            if (parts == null) {
+                throw OrderException.conflict("CART_ITEM_NOT_IN_CART", "Bộ Custom PC không còn trong giỏ hàng.");
+            }
+            if (selected.put(id, parts) != null) {
+                throw OrderException.badRequest("DUPLICATE_SELECTED_ITEM", "Danh sách bộ PC chọn mua bị trùng lặp.");
+            }
+        }
+        return selected;
+    }
+
+    private Map<UUID, Integer> resolveSelectedCartItems(CartSession cart, List<UUID> selectedProductIds,
+                                                        Map<UUID, List<UUID>> selectedPacks) {
+        if (cart.quantities().isEmpty() && cart.packs().isEmpty()) {
             throw OrderException.conflict("EMPTY_CART", "Giỏ hàng của bạn đang trống, không thể đặt hàng.");
         }
         if (cart.quantities().size() > 100) {
             throw OrderException.conflict("INVALID_CART", "Giỏ hàng chỉ hỗ trợ tối đa 100 sản phẩm.");
         }
-        if (selectedProductIds == null) {
-            return new LinkedHashMap<>(cart.quantities());
-        }
-        if (selectedProductIds.isEmpty()) {
+        if (selectedProductIds != null && selectedProductIds.isEmpty() && selectedPacks.isEmpty()) {
             throw OrderException.badRequest("NO_ITEMS_SELECTED", "Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng để đặt mua.");
         }
-        Map<UUID, Integer> selected = new LinkedHashMap<>();
-        for (UUID productId : selectedProductIds) {
+        Map<UUID, Integer> selected = selectedProductIds == null
+                ? new LinkedHashMap<>(cart.quantities()) : new LinkedHashMap<>();
+        for (UUID productId : Objects.requireNonNullElse(selectedProductIds, List.<UUID>of())) {
             if (productId == null) {
                 throw OrderException.badRequest("INVALID_SELECTED_ITEM", "Mã sản phẩm chọn mua không hợp lệ.");
             }
@@ -578,6 +586,7 @@ public class OrderService {
             }
             selected.put(productId, quantity);
         }
+        selectedPacks.values().forEach(ids -> ids.forEach(id -> selected.merge(id, 1, Integer::sum)));
         return selected;
     }
 

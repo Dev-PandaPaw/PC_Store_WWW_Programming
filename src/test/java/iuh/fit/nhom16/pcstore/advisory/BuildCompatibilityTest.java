@@ -54,8 +54,10 @@ class BuildCompatibilityTest {
     }
     @Test void rejectsKnownDdrSocketFormFactorAndPowerCableConflicts() {
         var build=build(INTEL);
-        assertFalse(BuildCompatibility.valid(replace(build,"ram","kingston-fury-beast-32gb-ddr5")));
-        assertFalse(BuildCompatibility.valid(replace(build,"cpu","amd-ryzen-5-7600")));
+        String memoryConflict = BuildCompatibility.firstConflict(replace(build, "ram", "kingston-fury-beast-32gb-ddr5"));
+        assertTrue(memoryConflict.contains("DDR4") && memoryConflict.contains("DDR5"));
+        String socketConflict = BuildCompatibility.firstConflict(replace(build, "cpu", "amd-ryzen-5-7600"));
+        assertTrue(socketConflict.contains("AM5") && socketConflict.contains("LGA1700"));
         assertFalse(BuildCompatibility.valid(replace(replace(replace(build,"cpu","amd-ryzen-5-7600"),"mainboard","msi-b650-gaming-plus-wifi"),"ram","kingston-fury-beast-32gb-ddr5")));
         assertFalse(BuildCompatibility.valid(replace(build,"vga","zotac-rtx-5070-solid-oc"))); // no native 16-pin
         assertFalse(BuildCompatibility.valid(replace(build,"vga","vga-asus-rog-strix-rtx-4080-super-16gb")));

@@ -6,17 +6,19 @@ import iuh.fit.nhom16.pcstore.cart.entity.CartItemEntity;
 import iuh.fit.nhom16.pcstore.cart.model.CartSession;
 import iuh.fit.nhom16.pcstore.identity.infrastructure.UserRepository;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Repository
 public class CartRepository {
     private static final ObjectMapper JSON = new ObjectMapper();
-
+    private static final TypeReference<Map<UUID, List<UUID>>> PACKS_TYPE = new TypeReference<>() {};
     private final CartJpaRepository carts;
     private final CartMergeReceiptJpaRepository mergeReceipts;
     private final CartAddOperationJpaRepository addOperations;
@@ -49,7 +51,7 @@ public class CartRepository {
         if (operationId != null) {
             addOperations.findById(new CartAddOperationId(entity.getId(), operationId))
                     .ifPresent(op -> session.preloadAppliedAdd(new CartSession.AppliedAddOperation(
-                            op.getOperationId(), op.getProductId(), op.getQuantity(), op.getResultVersion())));
+                            op.getOperationId(), op.getProductId(), op.getQuantity())));
         }
         return session;
     }
@@ -65,13 +67,9 @@ public class CartRepository {
             quantities.put(item.getProductId(), item.getQuantity());
         }
 
-        return new CartSession(
-                entity.getId(),
-                entity.getVersion(),
-                quantities,
-                entity.isPcBuildCheckout(),
-                readRequirements(entity.getPcBuildRequirements()));
-
+        CartSession cart = new CartSession(entity.getId(), entity.getVersion(), quantities);
+        cart.packs().putAll(JSON.readValue(entity.getCustomPcPacks(), PACKS_TYPE));
+        return cart;
     }
 
     public void save(CartSession cart) {
@@ -79,15 +77,14 @@ public class CartRepository {
                 .orElseThrow(() -> new IllegalStateException("Cart entity not found: " + cart.mergeId()));
         entity.syncItems(cart.quantities());
         entity.setVersion(cart.version());
-        entity.setPcBuildCheckout(cart.buildCheckoutRequired());
-        entity.setPcBuildRequirements(writeRequirements(cart.buildRequirements()));
+        entity.setCustomPcPacks(JSON.writeValueAsString(cart.packs()));
         entity.setUpdatedAt(OffsetDateTime.now());
         carts.save(entity);
 
         if (!cart.pendingAppliedAdds().isEmpty()) {
             for (CartSession.AppliedAddOperation op : cart.pendingAppliedAdds()) {
-                // Flush cart changes before the FK insert, without exists + merge SELECT round trips.
-                addOperations.insertIfAbsent(cart.mergeId(), op.operationId(), op.productId(), op.quantity(), op.resultVersion());
+                // The existing schema still requires result_version when inserting a receipt.
+                addOperations.insertIfAbsent(cart.mergeId(), op.operationId(), op.productId(), op.quantity(), cart.version());
             }
             cart.clearPendingAppliedAdds();
         }
@@ -99,17 +96,5 @@ public class CartRepository {
 
     public boolean activeUser(UUID userId) {
         return users.existsByIdAndStatusIgnoreCase(userId, "ACTIVE");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> readRequirements(String value) {
-        if (value == null || value.isBlank()) {
-            return Map.of();
-        }
-        return JSON.readValue(value, Map.class);
-    }
-
-    private static String writeRequirements(Map<String, Object> requirements) {
-        return JSON.writeValueAsString(requirements == null ? Map.of() : requirements);
     }
 }

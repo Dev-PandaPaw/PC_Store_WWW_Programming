@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cartApi } from '../services/cart'
-import { pcBuildApi } from '../services/pcBuild'
 import { useCatalog } from './catalogContextStore'
 import { useAuth } from './authContextStore'
 import { projectCart } from '../utils/optimisticCart'
 import { runWithCartDeadline } from '../utils/cartDeadline'
 import { cartFromLogin } from '../utils/loginCart'
 import { cartStockError, productCartState } from '../utils/cartStock'
+import { componentItems } from '../utils/cartPacks'
 import { executeIdempotentAdd, isRetryableAddError, prepareAddAttempt } from '../utils/cartAddIdempotency'
 import './CartNotice.css'
 import { CheckCircle2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { CartContext } from './cartContextStore'
-const emptyCart = () => ({ cartVersion: 0, items: [], totalQuantity: 0, subtotal: 0 })
+const emptyCart = () => ({ cartVersion: 0, items: [], packs: [], totalQuantity: 0, subtotal: 0 })
 const messageFor = error => error?.response?.data?.detail ||
   (['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code)
     ? 'Đồng bộ giỏ hàng quá thời gian chờ. Bấm thử lại thao tác thêm để kiểm tra và đồng bộ, không cộng trùng sản phẩm.'
@@ -50,11 +50,13 @@ export function CartProvider({ children }) {
   }, [])
 
   const apply = useCallback(data => {
-    cartRef.current = data
-    if (Array.isArray(data?.items) && data.items.length > 0) {
+    const confirmed = { ...data, packs: data.packs ?? [] }
+    cartRef.current = confirmed
+    const components = componentItems(data.items, data.packs)
+    if (components.length > 0) {
       setStockOverrides(prev => {
         const next = { ...prev }
-        for (const item of data.items) {
+        for (const item of components) {
           if (typeof item.availableQuantity === 'number') {
             next[item.productId] = item.availableQuantity
           }
@@ -62,7 +64,7 @@ export function CartProvider({ children }) {
         return next
       })
     }
-    setCart(projectCart(data, pending.current))
+    setCart(projectCart(confirmed, pending.current))
   }, [])
 
   const load = useCallback(async () => {
@@ -296,7 +298,7 @@ export function CartProvider({ children }) {
     const knownProduct = resolveKnownProduct(product)
     const projected = projectCart(cartRef.current, pending.current)
     const attempt = prepareAddAttempt({
-      items: projected.items,
+      items: componentItems(projected.items, projected.packs),
       product: knownProduct,
       quantity,
       isRetry: false,
@@ -334,7 +336,7 @@ export function CartProvider({ children }) {
     const knownProduct = resolveKnownProduct(retryableAdd.product)
     const projected = projectCart(cartRef.current, pending.current)
     const attempt = prepareAddAttempt({
-      items: projected.items,
+      items: componentItems(projected.items, projected.packs),
       product: knownProduct,
       quantity: retryableAdd.quantity,
       isRetry: true,
@@ -363,7 +365,9 @@ export function CartProvider({ children }) {
       return Promise.resolve({ success: false, message: 'Số lượng phải là số nguyên từ 1 đến 99.' })
     }
     const projected = projectCart(cartRef.current, pending.current)
-    const message = cartStockError(projected.items, resolveKnownProduct({ id }), quantity, false)
+    const packed = (projected.packs ?? []).flatMap(pack => pack.items).filter(item => item.productId === id)
+      .reduce((sum, item) => sum + item.quantity, 0)
+    const message = cartStockError(componentItems(projected.items, projected.packs), resolveKnownProduct({ id }), quantity + packed, false)
     if (message) { setNotice(message); return Promise.resolve({ success: false, message }) }
     return mutate(version => cartRef.current.items.find(item => item.productId === id)?.quantity === quantity
       ? Promise.resolve({ data: cartRef.current })
@@ -406,6 +410,9 @@ export function CartProvider({ children }) {
   return (
     <CartContext.Provider value={{
       items,
+      packs: cart.packs,
+      addPack: (id, productIds) => mutate(version => cartApi.addPack(id, productIds, version), 'cart.add-pack'),
+      removePack: id => mutate(version => cartApi.removePack(id, version), 'cart.remove-pack', { type: 'remove-pack', id }),
       addItem,
       retryLastAdd,
       adding,
@@ -422,11 +429,10 @@ export function CartProvider({ children }) {
       notice,
       demo,
       selectDemo,
-      productState: product => productCartState(cart.items, resolveKnownProduct(product)),
+      productState: product => productCartState(componentItems(cart.items, cart.packs), resolveKnownProduct(product)),
       reportCartError: message => setNotice(message || 'Không thể cập nhật giỏ hàng. Vui lòng thử lại.'),
       login,
       mergeCart: () => mutate(cartApi.merge),
-      applyBuildProposal: (id, acknowledged) => mutate(() => pcBuildApi.confirm(id, acknowledged), 'cart.build-proposal'),
     }}>
       {children}
       {successNotice && !notice && <div className="cart-notice cart-notice--success" role="status">

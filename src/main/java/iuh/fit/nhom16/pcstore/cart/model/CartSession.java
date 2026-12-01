@@ -9,15 +9,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+// luu tru trang thai gio hang trong qua trinh xu ly nghiep vu
 public final class CartSession implements Serializable {
+
     public static final String ATTRIBUTE = CartSession.class.getName();
     private static final int MAX_TRACKED_OPERATIONS = 200;
 
+    // luu thao tac da thuc hien
     public record AppliedAddOperation(
             UUID operationId,
             UUID productId,
-            int quantity,
-            long resultVersion) implements Serializable {
+            int quantity) implements Serializable {
         public AppliedAddOperation {
             Objects.requireNonNull(operationId, "operationId");
             Objects.requireNonNull(productId, "productId");
@@ -25,10 +27,9 @@ public final class CartSession implements Serializable {
     }
 
     private long version;
-    private boolean buildCheckoutRequired;
-    private Map<String, Object> buildRequirements = Map.of();
     private final UUID mergeId;
     private final Map<UUID, Integer> quantities = new LinkedHashMap<>();
+    private final Map<UUID, List<UUID>> packs = new LinkedHashMap<>();
     private final Map<UUID, AppliedAddOperation> appliedAdds = new LinkedHashMap<>();
     private final List<AppliedAddOperation> pendingAppliedAdds = new ArrayList<>();
 
@@ -42,30 +43,15 @@ public final class CartSession implements Serializable {
         this.quantities.putAll(quantities);
     }
 
-    public CartSession(UUID mergeId, long version, Map<UUID, Integer> quantities, boolean buildCheckoutRequired) {
-        this(mergeId, version, quantities);
-        this.buildCheckoutRequired = buildCheckoutRequired;
-    }
-
-    public CartSession(UUID mergeId, long version, Map<UUID, Integer> quantities,
-                       boolean required, Map<String, Object> requirements) {
-        this(mergeId, version, quantities, required);
-        this.buildRequirements = validatedRequirements(requirements);
-    }
-
-    private CartSession(UUID mergeId, long version, Map<UUID, Integer> quantities,
-                        boolean required, Map<String, Object> requirements,
-                        Map<UUID, AppliedAddOperation> appliedAdds) {
-        this(mergeId, version, quantities, required, requirements);
-        this.appliedAdds.putAll(appliedAdds);
-    }
-
     public UUID mergeId() {
         return mergeId;
     }
 
     public CartSession copy() {
-        return new CartSession(mergeId, version, quantities, buildCheckoutRequired, buildRequirements, appliedAdds);
+        CartSession copy = new CartSession(mergeId, version, quantities);
+        copy.packs.putAll(packs);
+        copy.appliedAdds.putAll(appliedAdds);
+        return copy;
     }
 
     public AppliedAddOperation appliedAdd(UUID operationId) {
@@ -95,69 +81,18 @@ public final class CartSession implements Serializable {
     }
 
     public Map<UUID, AppliedAddOperation> appliedAdds() {
+
         return Collections.unmodifiableMap(appliedAdds);
     }
 
     public List<AppliedAddOperation> pendingAppliedAdds() {
+
         return Collections.unmodifiableList(pendingAppliedAdds);
     }
 
     public void clearPendingAppliedAdds() {
+
         pendingAppliedAdds.clear();
-    }
-
-    public Map<String, Object> buildRequirements() {
-        return buildRequirements;
-    }
-
-    public void setBuildRequirements(Map<String, Object> requirements) {
-        buildRequirements = validatedRequirements(requirements);
-        buildCheckoutRequired = true;
-    }
-
-    public void mergeBuildRequirements(Map<String, Object> requirements) {
-        var next = new LinkedHashMap<>(buildRequirements);
-        requirements.forEach((key, value) -> {
-            if (key.equals("require_dedicated_gpu")) {
-                next.put(key, Boolean.TRUE.equals(next.get(key)) || Boolean.TRUE.equals(value));
-            } else {
-                next.put(key, Math.max(((Number) next.getOrDefault(key, 0)).intValue(), ((Number) value).intValue()));
-            }
-        });
-        setBuildRequirements(next);
-    }
-
-    private static Map<String, Object> validatedRequirements(Map<String, Object> values) {
-        var next = new LinkedHashMap<String, Object>();
-        for (var entry : values.entrySet()) {
-            String key = entry.getKey();
-            Object value = entry.getValue();
-            if (key.equals("require_dedicated_gpu") && value instanceof Boolean) {
-                next.put(key, value);
-            } else if ((key.equals("min_ram_gb") || key.equals("min_storage_gb")) && value instanceof Number) {
-                int amount = new java.math.BigDecimal(value.toString()).intValueExact();
-                if (amount < 1 || amount > (key.equals("min_ram_gb") ? 4096 : 100000)) {
-                    throw new IllegalArgumentException("Invalid build capacity");
-                }
-                next.put(key, amount);
-            } else {
-                throw new IllegalArgumentException("Invalid build requirement");
-            }
-        }
-        return Map.copyOf(next);
-    }
-
-    public boolean buildCheckoutRequired() {
-        return buildCheckoutRequired && !quantities.isEmpty();
-    }
-
-    public void markBuildCheckout() {
-        buildCheckoutRequired = true;
-    }
-
-    public void clearBuildCheckout() {
-        buildCheckoutRequired = false;
-        buildRequirements = Map.of();
     }
 
     public long version() {
@@ -170,5 +105,15 @@ public final class CartSession implements Serializable {
 
     public Map<UUID, Integer> quantities() {
         return quantities;
+    }
+
+    public Map<UUID, List<UUID>> packs() {
+        return packs;
+    }
+
+    public Map<UUID, Integer> componentQuantities() {
+        Map<UUID, Integer> totals = new LinkedHashMap<>(quantities);
+        packs.values().forEach(ids -> ids.forEach(id -> totals.merge(id, 1, Integer::sum)));
+        return totals;
     }
 }

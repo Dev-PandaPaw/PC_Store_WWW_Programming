@@ -10,13 +10,13 @@ import jakarta.mail.Address;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
@@ -94,7 +94,7 @@ class OrderEmailBuilderTest {
     void listenerSendsHtmlEmailWithConfiguredSenderAndNeverThrowsOnSmtpFailure() throws Exception {
         UUID orderId = UUID.randomUUID();
         Order order = sampleOrder(orderId, PaymentMethod.VNPAY, OrderStatus.CONFIRMED, "PAID");
-        OrderRepository orderRepo = new OrderRepository(new JdbcTemplate()) {
+        OrderRepository orderRepo = new OrderRepository(null, Clock.systemUTC()) {
             @Override
             public Order get(UUID id, boolean lock) {
                 return order;

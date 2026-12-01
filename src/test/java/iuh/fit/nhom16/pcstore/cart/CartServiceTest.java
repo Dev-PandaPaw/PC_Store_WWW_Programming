@@ -1,6 +1,7 @@
 package iuh.fit.nhom16.pcstore.cart;
 
 import iuh.fit.nhom16.pcstore.cart.dto.CartDtos.AddItemRequest;
+import iuh.fit.nhom16.pcstore.cart.dto.CartDtos.AddPackRequest;
 import iuh.fit.nhom16.pcstore.cart.dto.CartDtos.UpdateItemRequest;
 import iuh.fit.nhom16.pcstore.cart.exception.CartException;
 import iuh.fit.nhom16.pcstore.cart.model.CartSession;
@@ -173,6 +174,41 @@ class CartServiceTest {
                 () -> cartService.add(session, new AddItemRequest(product.getId(), 1, 0L, UUID.randomUUID())));
 
         assertEquals("CART_VERSION_CONFLICT", error.getErrorCode());
+    }
+
+    @Test
+    void packUsesServerPricesAndRetriesWithoutMergingWithLooseItems() {
+        UUID ram = product("RAM", 10).getId();
+        UUID monitor = product("MONITOR", 10).getId();
+        cartService.add(session, new AddItemRequest(ram, 2, 0L));
+        UUID packId = UUID.randomUUID();
+        var request = new AddPackRequest(packId, List.of(ram, monitor), 1L);
+
+        var first = cartService.addPack(session, request);
+        assertEquals(3, first.totalQuantity());
+        assertEquals(0, BigDecimal.valueOf(4_000_000).compareTo(first.subtotal()));
+        assertEquals(2, first.items().getFirst().quantity());
+        assertEquals(List.of(ram, monitor), first.packs().getFirst().items().stream().map(item -> item.productId()).toList());
+        assertEquals(first, cartService.addPack(session, request));
+        assertEquals(Map.of(ram, 3, monitor, 1), session.componentQuantities());
+
+        var removed = cartService.removePack(session, packId, first.cartVersion());
+        assertTrue(removed.packs().isEmpty());
+        assertEquals(Map.of(ram, 2), session.quantities());
+    }
+
+    @Test
+    void oneUnavailableComponentPreventsAddingTheEntirePack() {
+        UUID ram = product("RAM", 4).getId();
+        UUID monitor = product("MONITOR", 1).getId();
+        cartService.add(session, new AddItemRequest(monitor, 1, 0L));
+
+        var error = assertThrows(CartException.class,
+                () -> cartService.addPack(session, new AddPackRequest(UUID.randomUUID(), List.of(ram, monitor), 1L)));
+        assertEquals("CART_INSUFFICIENT_STOCK", error.getErrorCode());
+        assertTrue(session.packs().isEmpty());
+        assertEquals(Map.of(monitor, 1), session.quantities());
+        assertEquals(1, session.version());
     }
 
     private CartProductSnapshot snapshot(Product product) {

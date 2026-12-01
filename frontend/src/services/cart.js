@@ -15,6 +15,8 @@ export const cartApi = {
         : { ...options, ...requestOptions },
     ),
   update: (productId, quantity, cartVersion) => http.patch(`/v1/cart/items/${productId}`, { quantity, cartVersion }, options),
+  addPack: (packId, productIds, cartVersion) => http.post('/v1/cart/packs', { packId, productIds, cartVersion }, options),
+  removePack: (packId, cartVersion) => http.delete(`/v1/cart/packs/${packId}`, { ...options, params: { cartVersion } }),
   remove: (productId, cartVersion) => http.delete(`/v1/cart/items/${productId}`, { ...options, params: { cartVersion } }),
   clear: (cartVersion) => http.delete('/v1/cart', { ...options, params: { cartVersion } }),
   demo: () => http.get('/v1/cart/demo', options),

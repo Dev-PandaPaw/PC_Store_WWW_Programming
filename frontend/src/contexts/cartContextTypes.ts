@@ -22,6 +22,11 @@ export interface ProductCartState {
 
 export interface CartContextValue {
   items: CartItem[]
+  packs: { packId: string; name: string; subtotal: number; purchasable: boolean; items: {
+    productId: string; name: string; quantity: number; unitPrice: number; purchasable: boolean
+  }[] }[]
+  addPack: (id: string, productIds: string[]) => Promise<CartMutationResult>
+  removePack: (id: string) => Promise<CartMutationResult>
   addItem: (
     product: CartProduct,
     quantity?: number,
@@ -47,5 +52,4 @@ export interface CartContextValue {
   reportCartError: (message?: string) => void
   login: (username: string, password: string) => Promise<unknown>
   mergeCart: () => Promise<CartMutationResult>
-  applyBuildProposal: (proposalId: string, acknowledged: boolean) => Promise<CartMutationResult>
 }

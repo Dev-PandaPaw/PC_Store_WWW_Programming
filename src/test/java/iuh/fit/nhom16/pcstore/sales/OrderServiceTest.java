@@ -2,7 +2,6 @@ package iuh.fit.nhom16.pcstore.sales;
 
 import iuh.fit.nhom16.pcstore.cart.model.CartSession;
 import iuh.fit.nhom16.pcstore.cart.repository.CartRepository;
-import iuh.fit.nhom16.pcstore.pcbuild.PcBuildCheckoutGuard;
 import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.*;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
 import iuh.fit.nhom16.pcstore.sales.model.OrderStatus;
@@ -41,8 +40,7 @@ class OrderServiceTest {
     final Line line = new Line(product, "PC", "PC-01", BigDecimal.valueOf(1_000_000), 2, 36);
     final Line secondLine = new Line(secondProduct, "Monitor", "MON-01", BigDecimal.valueOf(3_000_000), 1, 24);
     final CartSession cart = new CartSession(UUID.randomUUID(), 3, Map.of(product, 2));
-    final PcBuildCheckoutGuard buildCheckout = mock(PcBuildCheckoutGuard.class);
-    final OrderService service = new OrderService(orders, carts, actors, events, Clock.fixed(now, ZoneOffset.UTC), buildCheckout);
+    final OrderService service = new OrderService(orders, carts, actors, events, Clock.fixed(now, ZoneOffset.UTC));
 
     @BeforeEach
     void setup() {
@@ -332,16 +330,6 @@ class OrderServiceTest {
 
         when(orders.findOrderByIdempotencyKey(actor, "request-123")).thenReturn(Optional.of(id));
         assertTrue(service.checkIdempotencyResult(actor, "request-123").isPresent());
-    }
-
-    @Test
-    void failedBuildGateCannotReserveCreateOrClearCart() {
-        doThrow(OrderException.conflict("PC_BUILD_NOT_READY", "blocked")).when(buildCheckout).requireReady(any(), anyList());
-        var error = assertThrows(OrderException.class, () -> service.place(actor, "request-123", new PlaceRequest(quoteId, PaymentMethod.COD)));
-        assertEquals("PC_BUILD_NOT_READY", error.code());
-        verify(orders, never()).reserve(any(), anyInt());
-        verify(orders, never()).create(any(), any(), any(), any(), any(), any());
-        assertFalse(cart.quantities().isEmpty());
     }
 
     @Test
