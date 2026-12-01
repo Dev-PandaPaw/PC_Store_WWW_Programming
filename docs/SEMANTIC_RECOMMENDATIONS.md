@@ -16,9 +16,13 @@
 
 Supabase phải bật extension vector. Backend dùng DB_URL/DB_USERNAME/DB_PASSWORD và GEMINI_API_KEY trong .env; không đưa key vào frontend. Profile semantic tự thêm namespace thật của extension vào search_path cho kết nối, hỗ trợ schema extensions.
 
+Profile `local` tự bật `semantic`, kể cả khi chọn riêng `local` trong IntelliJ. Chạy từ thư mục gốc bằng lệnh sau.
+
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local,semantic"
+.\mvnw.cmd spring-boot:run
 ```
+
+Để chạy local với PostgreSQL thường, đặt `RECOMMENDATION_PROFILE=memory` trong `.env` và chọn profile `local`. Chế độ này dùng RAM VectorStore cho tìm kiếm và tư vấn. API gợi ý từ PgVector cần profile `semantic`.
 
 Dùng chung `GEMINI_EMBEDDING_MODEL` (mặc định gemini-embedding-001), `GEMINI_EMBEDDING_DIMENSIONS=768` với development. PgVector yêu cầu đúng 768 chiều; cấu hình khác sẽ fail sớm. Model dùng SEMANTIC_SIMILARITY cho cả document/query.
 

@@ -5,6 +5,9 @@ spring:
     name: pc-store
   profiles:
     default: local
+    group:
+      local:
+        - "${RECOMMENDATION_PROFILE:semantic}"
   servlet:
     multipart:
       max-file-size: 10MB
