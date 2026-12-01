@@ -12,6 +12,8 @@ import org.springframework.web.util.WebUtils;
 import java.util.UUID;
 import java.util.function.Function;
 
+
+// dieu phoi lay dung gio hang
 @Service
 public class CartStorageService {
     private final CartRepository repository;
@@ -27,6 +29,8 @@ public class CartStorageService {
         this.reads.setReadOnly(true);
     }
 
+
+    // xem gio hang
     public CartResponse get(HttpSession session, UUID userId) {
         if (userId != null) {
             return reads.execute(status -> rules.get(repository.read(userId)));
@@ -34,6 +38,9 @@ public class CartStorageService {
         return execute(session, null, rules::get);
     }
 
+    // chay mot thao tac chung
+    // Function<CartSession, CartResponse> operation
+    // - nhan cartSession - tra cartResponse
     public CartResponse execute(HttpSession session, UUID userId, Function<CartSession, CartResponse> operation) {
         synchronized (WebUtils.getSessionMutex(session)) {
             if (userId != null) {
@@ -56,10 +63,7 @@ public class CartStorageService {
         }
     }
 
-    /**
-     * Executes add-to-cart inside a DB transaction (holding product FOR SHARE locks until commit
-     * for both user and guest carts) and preloads any persisted idempotency receipt for operationId.
-     */
+   // them hang co ho tro gui lai
     public CartResponse executeAdd(HttpSession session, UUID userId, AddItemRequest request) {
         synchronized (WebUtils.getSessionMutex(session)) {
             if (userId != null) {
@@ -81,23 +85,7 @@ public class CartStorageService {
             return result;
         }
     }
-
-    /** Stable copy for advice; release locks before any remote request. */
-    public CartSession snapshot(HttpSession session, UUID userId) {
-        synchronized (WebUtils.getSessionMutex(session)) {
-            if (userId != null) {
-                return transactions.execute(status -> repository.lock(userId).copy());
-            }
-            CartSession current = (CartSession) session.getAttribute(CartSession.ATTRIBUTE);
-            if (current == null) {
-                current = new CartSession();
-                session.setAttribute(CartSession.ATTRIBUTE, current);
-            }
-            return current.copy();
-        }
-    }
-
-    /** Guest state is published only after the product-check transaction commits. */
+    // chay thao tac can kiem tra san pham trong transaction
     public CartResponse executeChecked(HttpSession session, UUID userId, Function<CartSession, CartResponse> operation) {
         if (userId != null) {
             return execute(session, userId, operation);
@@ -112,13 +100,14 @@ public class CartStorageService {
         }
     }
 
+    // gop gio hang khi dang nhap
     public CartResponse merge(HttpSession session, UUID userId) {
         synchronized (WebUtils.getSessionMutex(session)) {
             if (userId == null) {
                 return execute(session, null, rules::get);
             }
             CartSession guest = (CartSession) session.getAttribute(CartSession.ATTRIBUTE);
-            if (guest == null || guest.quantities().isEmpty()) {
+            if (guest == null || (guest.quantities().isEmpty() && guest.packs().isEmpty())) {
                 return execute(session, userId, rules::get);
             }
             CartResponse result = transactions.execute(status -> {

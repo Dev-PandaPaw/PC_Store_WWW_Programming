@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, ShoppingBag, Trash2 } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, Package, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCart } from '../contexts/cartContextStore'
 import { formatVND } from '../utils/cart'
 import { SELECTED_CART_STORAGE_KEY, calculateSelectedPreview } from '../utils/checkout'
+import { cartRows, hasUnavailableSelection, packSelectionId } from '../utils/cartPacks'
 import CartDemoPanel from '../components/CartDemoPanel'
+import CartPackDetails from '../components/CartPackDetails'
 import Breadcrumbs from '../components/Breadcrumbs'
 import CartQuantity from '../components/CartQuantity'
 import PersonalizedRecommendations from '../components/PersonalizedRecommendations'
@@ -21,8 +23,10 @@ function loadStoredSelectedIds() {
 }
 
 export default function CartPage() {
-  const { items, addItem, setQuantity, removeItem, clearCart, totalCount, ready } = useCart()
+  const { items: singles, packs, addItem, removePack, setQuantity, removeItem, clearCart, totalCount, ready } = useCart()
+  const items = useMemo(() => cartRows(singles, packs), [singles, packs])
   const navigate = useNavigate()
+  const location = useLocation()
 
   useEffect(() => {
     document.title = `Giỏ hàng (${totalCount}) | PixelCore`
@@ -31,7 +35,11 @@ export default function CartPage() {
 
   const [feedback, setFeedback] = useState('')
   const [clearing, setClearing] = useState(false)
-  const [selectedIds, setSelectedIds] = useState(() => loadStoredSelectedIds())
+  const [selectedIds, setSelectedIds] = useState(() => {
+    const stored = loadStoredSelectedIds()
+    const id = location.state?.addedPackId
+    return id && stored ? [...new Set([...stored, packSelectionId(id)])] : stored
+  })
 
   // Keep selection synchronized with current cart items (auto-selecting newly added purchasable items when first initialized)
   useEffect(() => {
@@ -85,9 +93,7 @@ export default function CartPage() {
     [items, effectiveSelectedIds],
   )
 
-  const hasOverStockSelected = preview.selectedItems.some(
-    item => item.availableQuantity != null && item.quantity > item.availableQuantity,
-  )
+  const hasOverStockSelected = hasUnavailableSelection(preview.selectedItems)
 
   const proceedToCheckout = () => {
     if (preview.selectedItems.length === 0) {
@@ -101,7 +107,7 @@ export default function CartPage() {
     try {
       sessionStorage.setItem(SELECTED_CART_STORAGE_KEY, JSON.stringify(effectiveSelectedIds))
     } catch { /* ignore */ }
-    navigate('/checkout', { state: { selectedProductIds: effectiveSelectedIds } })
+    navigate('/checkout', { state: { selectedCartIds: effectiveSelectedIds } })
   }
 
   const clear = async () => {
@@ -121,7 +127,6 @@ export default function CartPage() {
     <div className="cart-page">
       <Breadcrumbs items={[{ label: 'Giỏ hàng' }]} />
       <CartDemoPanel />
-      <Link className="store-button" to="/build-pc">Hoàn thiện cấu hình từ giỏ hàng</Link>
       <Link className="text-link" to="/orders">Đơn hàng của tôi</Link>
       <div className="page-heading">
         <p className="section-eyebrow">GÓC MÁY TIẾP THEO CỦA BẠN</p>
@@ -148,7 +153,7 @@ export default function CartPage() {
                   disabled={clearing || selectableIds.length === 0}
                   onChange={toggleSelectAll}
                 />
-                <span>Chọn tất cả sản phẩm còn hàng ({effectiveSelectedIds.length}/{items.length})</span>
+                <span>Chọn tất cả mặt hàng còn hàng ({effectiveSelectedIds.length}/{items.length})</span>
               </label>
             </div>
             {items.map((item) => {
@@ -161,17 +166,19 @@ export default function CartPage() {
                     <input
                       type="checkbox"
                       checked={checked}
-                      disabled={clearing || soldOut}
+                      disabled={clearing || (soldOut && !checked)}
                       onChange={() => toggleItem(item.id)}
                     />
                   </label>
-                  <img src={item.image} alt="" width="100" height="100" loading="lazy" decoding="async" />
+                  {item.packId
+                    ? <span className="cart-pack-icon"><Package size={26} aria-hidden="true" /></span>
+                    : <img src={item.image} alt="" width="100" height="100" loading="lazy" decoding="async" />}
                   <div className="cart-item__info">
                     <h2>{item.name}</h2>
-                    <span>{formatVND(item.price)}</span>
+                    {item.packId ? <CartPackDetails pack={item}/> : <span>{formatVND(item.price)}</span>}
                     {soldOut && (
                       <p className="cart-quantity-error" role="status">
-                        Sản phẩm đã hết hàng — không thể chọn mua.
+                        {item.packId ? 'Có linh kiện không khả dụng để mua cả bộ.' : 'Sản phẩm đã hết hàng — không thể chọn mua.'}
                       </p>
                     )}
                     {overStock && (
@@ -179,7 +186,7 @@ export default function CartPage() {
                         Chỉ còn {item.availableQuantity} sản phẩm khả dụng — vui lòng giảm số lượng.
                       </p>
                     )}
-                    <CartQuantity {...item} onUpdate={setQuantity} disabled={clearing} />
+                    {!item.packId && <CartQuantity {...item} onUpdate={setQuantity} disabled={clearing} />}
                   </div>
                   <div className="cart-item__total">
                     <strong>{formatVND(item.price * item.quantity)}</strong>
@@ -187,7 +194,7 @@ export default function CartPage() {
                       aria-label={`Xóa ${item.name}`}
                       disabled={clearing}
                       onClick={async () => {
-                        const result = await removeItem(item.id)
+                        const result = item.packId ? await removePack(item.packId) : await removeItem(item.id)
                         setFeedback(result.success ? '' : result.message)
                       }}
                     >
@@ -223,6 +230,7 @@ export default function CartPage() {
               <span>Tạm tính</span>
               <strong>{formatVND(preview.selectedSubtotal)}</strong>
             </div>
+            {hasOverStockSelected && <p className="cart-quantity-error" role="status">Mặt hàng đã chọn đang vượt tồn kho hoặc có linh kiện không khả dụng.</p>}
             <p>Các sản phẩm không chọn sẽ được giữ nguyên trong giỏ hàng của bạn.</p>
             <Link className="store-button" to="/catalog">
               Tiếp tục mua sắm <ArrowRight size={16} />

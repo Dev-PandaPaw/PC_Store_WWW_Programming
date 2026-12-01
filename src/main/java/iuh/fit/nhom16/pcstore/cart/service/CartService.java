@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 
 import static iuh.fit.nhom16.pcstore.cart.dto.CartDtos.*;
 
+
+// xu ly logic nghiep vu gio hang
 @Service
 public class CartService {
     public static final int MAX_DISTINCT_SKUS = 20;
@@ -42,22 +44,19 @@ public class CartService {
             if (request.operationId() != null) {
                 CartSession.AppliedAddOperation previous = cart.appliedAdd(request.operationId());
                 if (previous != null) {
-                    if (!previous.productId().equals(request.productId())
-                            || previous.quantity() != request.quantity()) {
-                        throw conflict("CART_IDEMPOTENCY_CONFLICT",
-                                "Mã thao tác thêm giỏ hàng đã được sử dụng cho yêu cầu khác.");
+                    if (!previous.productId().equals(request.productId()) || previous.quantity() != request.quantity()) {
+                        throw conflict("CART_IDEMPOTENCY_CONFLICT", "Mã thao tác thêm giỏ hàng đã được sử dụng cho yêu cầu khác.");
                     }
                     return response(cart);
                 }
             }
             requireVersion(cart, request.cartVersion());
-            var ids = new LinkedHashSet<>(cart.quantities().keySet());
+            var ids = new LinkedHashSet<>(cart.componentQuantities().keySet());
             ids.add(request.productId());
             var products = lockedProducts(ids);
             addLine(cart, request, products);
             if (request.operationId() != null) {
-                cart.recordAppliedAdd(new CartSession.AppliedAddOperation(
-                        request.operationId(), request.productId(), request.quantity(), cart.version()));
+                cart.recordAppliedAdd(new CartSession.AppliedAddOperation(request.operationId(), request.productId(), request.quantity()));
             }
             return response(cart, products);
         }
@@ -66,17 +65,12 @@ public class CartService {
     // Merge validates each line under product FOR SHARE locks and builds the response once.
     public CartResponse merge(CartSession cart, CartSession guest) {
         synchronized (cart) {
-            var ids = new LinkedHashSet<>(cart.quantities().keySet());
-            ids.addAll(guest.quantities().keySet());
+            var ids = new LinkedHashSet<>(cart.componentQuantities().keySet());
+            ids.addAll(guest.componentQuantities().keySet());
             var products = lockedProducts(ids);
-            guest.quantities().forEach((id, quantity) ->
-                    addLine(cart, new AddItemRequest(id, quantity, cart.version()), products));
-            guest.appliedAdds().values().forEach(op ->
-                    cart.recordAppliedAdd(new CartSession.AppliedAddOperation(
-                            op.operationId(), op.productId(), op.quantity(), cart.version())));
-            if (guest.buildCheckoutRequired()) {
-                cart.mergeBuildRequirements(guest.buildRequirements());
-            }
+            guest.quantities().forEach((id, quantity) -> addLine(cart, new AddItemRequest(id, quantity, cart.version()), products));
+            guest.packs().forEach((id, parts) -> putPack(cart, id, parts, products));
+            guest.appliedAdds().values().forEach(cart::recordAppliedAdd);
             return response(cart, products);
         }
     }
@@ -87,14 +81,13 @@ public class CartService {
         CartProductSnapshot product = product(products, request.productId());
         requireForPurchase(product);
 
-        Integer existing = cart.quantities().get(product.id());
-        if (existing == null && cart.quantities().size() >= MAX_DISTINCT_SKUS) {
+        var totals = cart.componentQuantities();
+        if (!totals.containsKey(product.id()) && totals.size() >= MAX_DISTINCT_SKUS) {
             throw conflict("CART_ITEM_LIMIT", "Giỏ hàng chỉ hỗ trợ tối đa 20 SKU khác nhau.");
         }
-        int existingQty = existing == null ? 0 : existing;
-        int nextQuantity = Math.addExact(existingQty, request.quantity());
-        requireQuantityWithinLimits(product, existingQty, nextQuantity, true);
-        cart.quantities().put(product.id(), nextQuantity);
+        int existingQty = totals.getOrDefault(product.id(), 0);
+        requireQuantityWithinLimits(product, existingQty, existingQty + request.quantity(), true);
+        cart.quantities().merge(product.id(), request.quantity(), Integer::sum);
         cart.incrementVersion();
     }
 
@@ -105,11 +98,13 @@ public class CartService {
             if (!cart.quantities().containsKey(productId)) {
                 throw new CartException(HttpStatus.NOT_FOUND, "CART_ITEM_NOT_FOUND", "Sản phẩm không có trong giỏ hàng.");
             }
-            var products = lockedProducts(cart.quantities().keySet());
+            var totals = cart.componentQuantities();
+            var products = lockedProducts(totals.keySet());
             CartProductSnapshot product = product(products, productId);
             requireForPurchase(product);
             int existingQty = cart.quantities().get(productId);
-            requireQuantityWithinLimits(product, existingQty, request.quantity(), false);
+            int packed = totals.get(productId) - existingQty;
+            requireQuantityWithinLimits(product, totals.get(productId), packed + request.quantity(), false);
             if (existingQty == request.quantity()) {
                 return response(cart, products);
             }
@@ -126,58 +121,88 @@ public class CartService {
                 throw new CartException(HttpStatus.NOT_FOUND, "CART_ITEM_NOT_FOUND", "Sản phẩm không có trong giỏ hàng.");
             }
             cart.incrementVersion();
-            if (cart.quantities().isEmpty()) {
-                cart.clearBuildCheckout();
-            }
             return response(cart);
-        }
-    }
-
-    /** All lines are validated before changing the cart; the storage transaction persists once. */
-    public CartResponse applyProposal(CartSession cart, Map<UUID, Integer> target, long version) {
-        synchronized (cart) {
-            requireVersion(cart, version);
-            if (target.isEmpty() || target.size() > MAX_DISTINCT_SKUS) {
-                throw conflict("CART_ITEM_LIMIT", "Cấu hình vượt giới hạn số món trong giỏ.");
-            }
-            var products = lockedProducts(target.keySet());
-            for (var entry : target.entrySet()) {
-                requirePositive(entry.getValue());
-                var product = product(products, entry.getKey());
-                requireForPurchase(product);
-                int existingQty = cart.quantities().getOrDefault(entry.getKey(), 0);
-                requireQuantityWithinLimits(product, existingQty, entry.getValue(), false);
-            }
-            if (!cart.quantities().equals(target) || !cart.buildCheckoutRequired()) {
-                cart.quantities().clear();
-                cart.quantities().putAll(target);
-                cart.markBuildCheckout();
-                cart.incrementVersion();
-            }
-            return response(cart, products);
         }
     }
 
     public CartResponse clear(CartSession cart, long cartVersion) {
         synchronized (cart) {
             requireVersion(cart, cartVersion);
-            if (!cart.quantities().isEmpty()) {
+            if (!cart.quantities().isEmpty() || !cart.packs().isEmpty()) {
                 cart.quantities().clear();
-                cart.clearBuildCheckout();
+                cart.packs().clear();
                 cart.incrementVersion();
             }
             return response(cart);
         }
     }
 
+    public CartResponse addPack(CartSession cart, AddPackRequest request) {
+        synchronized (cart) {
+            var existing = cart.packs().get(request.packId());
+            if (existing != null) {
+                requireSamePack(existing, request.productIds());
+                return response(cart);
+            }
+            requireVersion(cart, request.cartVersion());
+            var ids = new LinkedHashSet<>(cart.componentQuantities().keySet());
+            ids.addAll(request.productIds());
+            var products = lockedProducts(ids);
+            putPack(cart, request.packId(), request.productIds(), products);
+            return response(cart, products);
+        }
+    }
+
+    private void putPack(CartSession cart, UUID packId, List<UUID> partIds, Map<UUID, CartProductSnapshot> products) {
+        if (cart.packs().containsKey(packId)) {
+            requireSamePack(cart.packs().get(packId), partIds);
+            return;
+        }
+        if (partIds.size() < 2 || partIds.size() > 9 || new LinkedHashSet<>(partIds).size() != partIds.size()) {
+            throw new CartException(HttpStatus.BAD_REQUEST, "CART_INVALID_PACK", "Danh sách linh kiện của bộ PC không hợp lệ.");
+        }
+        var totals = cart.componentQuantities();
+        var allIds = new LinkedHashSet<>(totals.keySet());
+        allIds.addAll(partIds);
+        if (cart.packs().size() >= MAX_DISTINCT_SKUS || allIds.size() > MAX_DISTINCT_SKUS) {
+            throw conflict("CART_ITEM_LIMIT", "Giỏ hàng chỉ hỗ trợ tối đa 20 bộ PC và 20 SKU khác nhau.");
+        }
+        for (UUID id : partIds) {
+            var part = product(products, id);
+            requireForPurchase(part);
+            if (part.price().signum() <= 0) {
+                throw conflict("CART_PRODUCT_UNAVAILABLE", part.name() + " chưa có giá bán.");
+            }
+            int existing = totals.getOrDefault(id, 0);
+            requireQuantityWithinLimits(part, existing, existing + 1, true);
+        }
+        cart.packs().put(packId, List.copyOf(partIds));
+        cart.incrementVersion();
+    }
+
+    private void requireSamePack(List<UUID> previous, List<UUID> requested) {
+        if (!previous.equals(requested)) {
+            throw conflict("CART_IDEMPOTENCY_CONFLICT", "Mã bộ PC đã được dùng cho cấu hình khác.");
+        }
+    }
+
+    public CartResponse removePack(CartSession cart, UUID packId, long cartVersion) {
+        synchronized (cart) {
+            requireVersion(cart, cartVersion);
+            if (cart.packs().remove(packId) == null) {
+                throw new CartException(HttpStatus.NOT_FOUND, "CART_ITEM_NOT_FOUND", "Bộ PC không còn trong giỏ hàng.");
+            }
+            cart.incrementVersion();
+            return response(cart);
+        }
+    }
+
     private Map<UUID, CartProductSnapshot> products(Collection<UUID> ids) {
-        return ids.isEmpty() ? Map.of() : productRepository.findCartProducts(ids).stream()
-                .collect(Collectors.toMap(CartProductSnapshot::id, product -> product));
+        return ids.isEmpty() ? Map.of() : productRepository.findCartProducts(ids).stream().collect(Collectors.toMap(CartProductSnapshot::id, product -> product));
     }
 
     private Map<UUID, CartProductSnapshot> lockedProducts(Collection<UUID> ids) {
-        return ids.isEmpty() ? Map.of() : productRepository.lockCartProducts(ids).stream()
-                .collect(Collectors.toMap(CartProductSnapshot::id, product -> product));
+        return ids.isEmpty() ? Map.of() : productRepository.lockCartProducts(ids).stream().collect(Collectors.toMap(CartProductSnapshot::id, product -> product));
     }
 
     private CartProductSnapshot product(Map<UUID, CartProductSnapshot> products, UUID id) {
@@ -221,17 +246,13 @@ public class CartService {
             if (available <= 0) {
                 message = "Sản phẩm hiện đã hết hàng. Số lượng còn có thể thêm: 0.";
             } else if (remainingAddable == 0) {
-                message = "Giỏ hàng đang có " + existingQuantity + "/" + available
-                        + " sản phẩm khả dụng, không thể thêm nữa (số lượng còn có thể thêm: 0).";
+                message = "Giỏ hàng đang có " + existingQuantity + "/" + available + " sản phẩm khả dụng, không thể thêm nữa (số lượng còn có thể thêm: 0).";
             } else if (adding && existingQuantity > 0) {
-                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available + "). Giỏ hàng đang có "
-                        + existingQuantity + ", còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
+                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available + "). Giỏ hàng đang có " + existingQuantity + ", còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
             } else if (adding) {
-                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available
-                        + "). Còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
+                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available + "). Còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
             } else {
-                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available + "). Giỏ hàng đang có "
-                        + existingQuantity + ", còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
+                message = "Số lượng yêu cầu vượt quá tồn khả dụng (" + available + "). Giỏ hàng đang có " + existingQuantity + ", còn có thể thêm tối đa " + remainingAddable + " sản phẩm.";
             }
             throw new CartException(HttpStatus.CONFLICT, "CART_INSUFFICIENT_STOCK", message, details);
         }
@@ -239,12 +260,7 @@ public class CartService {
         if (targetQuantity > MAX_QUANTITY_PER_SKU) {
             int remainingByCap = Math.max(0, MAX_QUANTITY_PER_SKU - existingQuantity);
             details.put("remainingAddableQuantity", remainingByCap);
-            throw new CartException(
-                    HttpStatus.CONFLICT,
-                    "CART_QUANTITY_LIMIT",
-                    "Mỗi SKU chỉ được mua tối đa 99 sản phẩm. Giỏ hàng đang có "
-                            + existingQuantity + ", còn có thể thêm tối đa " + remainingByCap + " sản phẩm.",
-                    details);
+            throw new CartException(HttpStatus.CONFLICT, "CART_QUANTITY_LIMIT", "Mỗi SKU chỉ được mua tối đa 99 sản phẩm. Giỏ hàng đang có " + existingQuantity + ", còn có thể thêm tối đa " + remainingByCap + " sản phẩm.", details);
         }
     }
 
@@ -257,28 +273,36 @@ public class CartService {
     }
 
     private CartResponse response(CartSession cart) {
-        return response(cart, products(cart.quantities().keySet()));
+        return response(cart, products(cart.componentQuantities().keySet()));
     }
 
     private CartResponse response(CartSession cart, Map<UUID, CartProductSnapshot> products) {
         List<CartItemResponse> items = new ArrayList<>();
-        BigDecimal subtotal = BigDecimal.ZERO;
-        int totalQuantity = 0;
         for (Map.Entry<UUID, Integer> entry : cart.quantities().entrySet()) {
-            CartProductSnapshot product = products.get(entry.getKey());
-            int quantity = entry.getValue();
-            totalQuantity += quantity;
-            if (product == null) {
-                items.add(new CartItemResponse(entry.getKey(), null, "Sản phẩm không còn tồn tại", BigDecimal.ZERO,
-                        quantity, 0, false));
-                continue;
-            }
-            int available = available(product);
-            boolean purchasable = "ACTIVE".equalsIgnoreCase(product.status()) && quantity <= available;
-            items.add(new CartItemResponse(product.id(), product.sku(), product.name(), product.price(),
-                    quantity, available, purchasable));
-            subtotal = subtotal.add(product.price().multiply(BigDecimal.valueOf(quantity)));
+            items.add(responseItem(entry.getKey(), entry.getValue(), products));
         }
-        return new CartResponse(cart.version(), List.copyOf(items), totalQuantity, subtotal);
+        List<CartPackResponse> packs = cart.packs().entrySet().stream().map(entry -> {
+            List<CartItemResponse> parts = entry.getValue().stream().map(id -> responseItem(id, 1, products)).toList();
+            return new CartPackResponse(entry.getKey(), "Custom PC", parts, subtotal(parts),
+                    parts.stream().allMatch(part -> part.purchasable() && part.unitPrice().signum() > 0));
+        }).toList();
+        int totalQuantity = items.stream().mapToInt(CartItemResponse::quantity).sum() + packs.size();
+        BigDecimal total = subtotal(items).add(packs.stream().map(CartPackResponse::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add));
+        return new CartResponse(cart.version(), List.copyOf(items), totalQuantity, total, packs);
+    }
+
+    private CartItemResponse responseItem(UUID id, int quantity, Map<UUID, CartProductSnapshot> products) {
+        var product = products.get(id);
+        if (product == null) {
+            return new CartItemResponse(id, null, "Sản phẩm không còn tồn tại", BigDecimal.ZERO, quantity, 0, false);
+        }
+        int available = available(product);
+        boolean purchasable = "ACTIVE".equalsIgnoreCase(product.status()) && quantity <= available;
+        return new CartItemResponse(id, product.sku(), product.name(), product.price(), quantity, available, purchasable);
+    }
+
+    private BigDecimal subtotal(List<CartItemResponse> items) {
+        return items.stream().map(item -> item.unitPrice().multiply(BigDecimal.valueOf(item.quantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

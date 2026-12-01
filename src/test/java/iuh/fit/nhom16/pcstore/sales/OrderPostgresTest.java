@@ -101,22 +101,20 @@ class OrderPostgresTest {
     }
 
     @Test
-    void deployedCartItemIdWithoutDefaultStillSavesAndUpdatesOneLine() {
-        jdbc.execute("ALTER TABLE cart_items ALTER COLUMN id DROP DEFAULT");
-        try {
-            Quote quote = quote(CUSTOMER);
-            assertNotNull(jdbc.queryForObject("SELECT id FROM cart_items", UUID.class));
-            transactions.executeWithoutResult(status -> {
-                var cart = carts.lock(CUSTOMER);
-                cart.quantities().put(PRODUCT, 2);
-                cart.incrementVersion();
-                carts.save(cart);
-            });
-            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM cart_items", Integer.class));
-            assertEquals(2, jdbc.queryForObject("SELECT quantity FROM cart_items", Integer.class));
-        } finally {
-            jdbc.execute("ALTER TABLE cart_items ALTER COLUMN id SET DEFAULT gen_random_uuid()");
-        }
+    void databaseGeneratesCartItemIdAndQuantityUpdateKeepsTheSameRow() {
+        quote(CUSTOMER);
+        UUID itemId = jdbc.queryForObject("SELECT id FROM cart_items", UUID.class);
+        assertNotNull(itemId);
+
+        transactions.executeWithoutResult(status -> {
+            var cart = carts.lock(CUSTOMER);
+            cart.quantities().put(PRODUCT, 2);
+            cart.incrementVersion();
+            carts.save(cart);
+        });
+
+        assertEquals(itemId, jdbc.queryForObject("SELECT id FROM cart_items", UUID.class));
+        assertEquals(2, jdbc.queryForObject("SELECT quantity FROM cart_items", Integer.class));
     }
 
     @Test

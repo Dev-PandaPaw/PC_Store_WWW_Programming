@@ -11,7 +11,7 @@ import buildWideBanner from '../assets/promotions/build-pc-wide.webp'
 import { useCart } from '../contexts/cartContextStore'
 
 export default function HomePage() {
-  const { items, addItem, setQuantity, removeItem, clearCart } = useCart()
+  const { items, packs, addItem, removePack, setQuantity, removeItem, clearCart } = useCart()
   const [isCartOpen, setIsCartOpen] = useState(false)
   const closeCart = useCallback(() => setIsCartOpen(false), [])
   const handleAddToCart = (product, quantity = 1) => addItem(product, quantity, () => setIsCartOpen(true))
@@ -117,6 +117,8 @@ export default function HomePage() {
         isOpen={isCartOpen}
         onClose={closeCart}
         items={items}
+        packs={packs}
+        onRemovePack={removePack}
         onUpdateQuantity={setQuantity}
         onRemoveItem={removeItem}
         onClearCart={clearCart}

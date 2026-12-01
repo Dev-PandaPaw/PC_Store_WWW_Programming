@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class OrderDtos {
@@ -50,7 +51,13 @@ public final class OrderDtos {
             List<UUID> selectedProductIds,
             ShippingMethod shippingMethod,
             @Size(max = 50) String voucherCode,
-            PaymentMethod paymentMethod) {
+            PaymentMethod paymentMethod,
+            @Size(max = 20) List<@NotNull UUID> selectedPackIds) {
+
+        public QuoteRequest(long cartVersion, Shipping shipping, List<UUID> selectedProductIds,
+                            ShippingMethod shippingMethod, String voucherCode, PaymentMethod paymentMethod) {
+            this(cartVersion, shipping, selectedProductIds, shippingMethod, voucherCode, paymentMethod, null);
+        }
 
         public QuoteRequest(long cartVersion, Shipping shipping) {
             this(cartVersion, shipping, null, ShippingMethod.EXPRESS, null, PaymentMethod.COD);
@@ -174,7 +181,18 @@ public final class OrderDtos {
             String voucherCode,
             VoucherRuleSnapshot voucherRule,
             BigDecimal discountAmount,
-            BigDecimal total) {
+            BigDecimal total,
+            Map<UUID, List<UUID>> selectedPacks) {
+
+        public Quote(UUID id, UUID customerId, long cartVersion, String recipient, String phone,
+                     String address, Integer provinceCode, Integer districtCode, Integer wardCode,
+                     ShippingMethod shippingMethod, PaymentMethod paymentMethod, Instant expiresAt,
+                     List<Line> items, BigDecimal subtotal, BigDecimal shippingFee, BigDecimal taxAmount,
+                     String voucherCode, VoucherRuleSnapshot voucherRule, BigDecimal discountAmount, BigDecimal total) {
+            this(id, customerId, cartVersion, recipient, phone, address, provinceCode, districtCode, wardCode,
+                    shippingMethod, paymentMethod, expiresAt, items, subtotal, shippingFee, taxAmount,
+                    voucherCode, voucherRule, discountAmount, total, Map.of());
+        }
 
         public Quote(UUID id, UUID customerId, long cartVersion, String recipient, String phone,
                      String address, Instant expiresAt, List<Line> items, BigDecimal shippingFee) {

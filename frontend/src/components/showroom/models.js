@@ -135,7 +135,9 @@ function fan(parent, palette, effects, radius, position, axis = 'z', lighting = 
       lightPosition: [0, 0, style.intake ? -.022 : .016], diffuser: true,
     })
     const ringGeometry = new T.RingGeometry(radius * .87, radius * .94, 64)
-    ringGeometry.setAttribute('color', new T.BufferAttribute(new Float32Array(ringGeometry.attributes.position.count * 3).fill(1), 3))
+    ringGeometry.setAttribute('color', new T.BufferAttribute(
+      new Float32Array(ringGeometry.attributes.position.count * 3).fill(1), 3,
+    ).setUsage(T.DynamicDrawUsage))
     const ringMaterial = new T.MeshStandardMaterial({
       color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0,
       vertexColors: true, roughness: .32, metalness: .05, side: T.DoubleSide,

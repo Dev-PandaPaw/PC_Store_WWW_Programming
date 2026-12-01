@@ -39,7 +39,7 @@ class CartRepositoryTest {
 
         when(carts.findByUserIdForUpdate(userId)).thenReturn(Optional.of(entity));
         when(addOperations.findById(new CartAddOperationId(cartId, opId)))
-                .thenReturn(Optional.of(new CartAddOperationEntity(cartId, opId, productId, 2, 3L)));
+                .thenReturn(Optional.of(new CartAddOperationEntity(cartId, opId, productId, 2)));
 
         CartSession locked = repository.lock(userId, opId);
 
@@ -94,14 +94,14 @@ class CartRepositoryTest {
 
         CartEntity entity = new CartEntity(cartId, userId);
         entity.syncItems(Map.of(keptProduct, 1, removedProduct, 2));
-        UUID originalKeptLineId = entity.getItems().stream()
+        var originalKeptItem = entity.getItems().stream()
                 .filter(i -> i.getProductId().equals(keptProduct))
-                .findFirst().orElseThrow().getLineId();
+                .findFirst().orElseThrow();
 
         when(carts.findById(cartId)).thenReturn(Optional.of(entity));
 
         CartSession session = new CartSession(cartId, 4L, Map.of(keptProduct, 3, addedProduct, 1));
-        session.recordAppliedAdd(new CartSession.AppliedAddOperation(opId, addedProduct, 1, 4L));
+        session.recordAppliedAdd(new CartSession.AppliedAddOperation(opId, addedProduct, 1));
 
         repository.save(session);
 
@@ -109,7 +109,7 @@ class CartRepositoryTest {
         var keptItem = entity.getItems().stream()
                 .filter(i -> i.getProductId().equals(keptProduct))
                 .findFirst().orElseThrow();
-        assertEquals(originalKeptLineId, keptItem.getLineId());
+        assertSame(originalKeptItem, keptItem);
         assertEquals(3, keptItem.getQuantity());
         assertEquals(4L, entity.getVersion());
 

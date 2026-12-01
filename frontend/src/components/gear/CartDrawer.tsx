@@ -2,12 +2,16 @@ import React, { useEffect, useRef } from 'react'
 import { X, ShoppingBag, Trash2, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import CartQuantity from '../CartQuantity'
+import CartPackDetails from '../CartPackDetails'
+import type { CartContextValue } from '../../contexts/cartContextTypes'
 import { CartItem, formatVND } from '../../utils/cart'
 
 interface CartDrawerProps {
   isOpen: boolean
   onClose: () => void
   items: CartItem[]
+  packs: CartContextValue['packs']
+  onRemovePack: (id: string) => void
   onUpdateQuantity: (id: string, quantity: number) => Promise<{ success: boolean; message?: string }>
   onRemoveItem: (id: string) => void
   onClearCart: () => void
@@ -17,6 +21,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
   items,
+  packs,
+  onRemovePack,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
@@ -60,7 +66,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const subtotal = items.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0,
-  )
+  ) + packs.reduce((sum, pack) => sum + Number(pack.subtotal), 0)
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-black/40 backdrop-blur-xs transition-opacity duration-300">
@@ -91,7 +97,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {/* Drawer Content */}
-        {items.length === 0 ? (
+        {items.length === 0 && packs.length === 0 ? (
           /* Empty cart */
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
             {/* Shopping Cart Outline Icon with wheels */}
@@ -116,6 +122,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           /* Cart items list */
           <div className="flex flex-1 flex-col justify-between overflow-hidden">
             <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-gray-100">
+              {packs.map(pack => (
+                <div key={pack.packId} className="pt-3 first:pt-0">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <strong>{pack.name}</strong>
+                    <span>{formatVND(Number(pack.subtotal))}</span>
+                    <button type="button" aria-label={`Xóa ${pack.name}`} onClick={() => onRemovePack(pack.packId)}>
+                      <Trash2 size={16}/>
+                    </button>
+                  </div>
+                  <CartPackDetails pack={pack}/>
+                </div>
+              ))}
               {items.map((item) => (
                 <div
                   key={item.id}

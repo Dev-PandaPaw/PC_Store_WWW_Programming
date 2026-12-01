@@ -31,11 +31,16 @@ public class CartController {
         this.owners = owners;
     }
 
+    // lay toan bo thong tin gio hang cua nguoi dung hien tai
     @GetMapping
     public CartResponse getCart(HttpSession session, Authentication authentication) {
         return storage.get(session, owners.resolve(authentication, session));
     }
 
+
+    // them san pham vao gio hang
+    // idemptency la lay thong tin tren header - ID thao tac them san pham
+    // body - gom FTO addItemRequest
     @PostMapping("/items")
     public CartResponse addItem(HttpSession session,
                                 Authentication authentication,
@@ -45,32 +50,63 @@ public class CartController {
         return storage.executeAdd(session, owners.resolve(authentication, session), resolved);
     }
 
+
+    // cap nhat so luong san pham trong gio hang
     @PatchMapping("/items/{productId}")
-    public CartResponse updateItem(HttpSession session, Authentication authentication, @PathVariable UUID productId,
+    public CartResponse updateItem(HttpSession session,
+                                   Authentication authentication,
+                                   @PathVariable UUID productId,
                                    @Valid @RequestBody UpdateItemRequest request) {
         return storage.executeChecked(session, owners.resolve(authentication, session),
                 cart -> cartService.update(cart, productId, request));
     }
 
+
+    // xoa san pham ra khoi gio hang
     @DeleteMapping("/items/{productId}")
-    public CartResponse removeItem(HttpSession session, Authentication authentication, @PathVariable UUID productId,
+    public CartResponse removeItem(HttpSession session,
+                                   Authentication authentication,
+                                   @PathVariable UUID productId,
                                    @RequestParam @NotNull @Min(0) Long cartVersion) {
         return storage.execute(session, owners.resolve(authentication, session),
                 cart -> cartService.remove(cart, productId, cartVersion));
     }
 
+
+    @PostMapping("/packs")
+    public CartResponse addPack(HttpSession session, Authentication authentication,
+                                @Valid @RequestBody AddPackRequest request) {
+        return storage.executeChecked(session, owners.resolve(authentication, session),
+                cart -> cartService.addPack(cart, request));
+    }
+
+    @DeleteMapping("/packs/{packId}")
+    public CartResponse removePack(HttpSession session, Authentication authentication, @PathVariable UUID packId,
+                                   @RequestParam @NotNull @Min(0) Long cartVersion) {
+        return storage.execute(session, owners.resolve(authentication, session),
+                cart -> cartService.removePack(cart, packId, cartVersion));
+    }
+
+    // delete all cart
     @DeleteMapping
-    public CartResponse clearCart(HttpSession session, Authentication authentication,
+    public CartResponse clearCart(HttpSession session,
+                                  Authentication authentication,
                                   @RequestParam @NotNull @Min(0) Long cartVersion) {
         return storage.execute(session, owners.resolve(authentication, session),
                 cart -> cartService.clear(cart, cartVersion));
     }
 
+
+    // gop san pham
+    // vi du: user truy cap website voi role guest
+    // khi dang nhap thi gop gio hien tai vao gio cua khach hang co tu truoc
     @PostMapping("/merge")
-    public CartResponse merge(HttpSession session, Authentication authentication) {
+    public CartResponse merge(HttpSession session,
+                              Authentication authentication) {
         return storage.merge(session, owners.resolve(authentication, session));
     }
 
+    // kiem tra operationId o header request
     private AddItemRequest resolveAddOperationId(AddItemRequest request, String headerValue) {
         if (headerValue == null || headerValue.isBlank()) {
             return request;

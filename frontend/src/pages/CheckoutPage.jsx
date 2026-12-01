@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
+import { cartRows, checkoutSelection, hasUnavailableSelection } from '../utils/cartPacks'
 import CartDemoPanel from '../components/CartDemoPanel'
 import OrderReference from '../components/OrderReference'
 import AddressSelect from '../components/AddressSelect'
@@ -42,8 +43,9 @@ const DEFAULT_SHIPPING_OPTIONS = [
 ]
 
 function readInitialSelectedIds(locationState, items) {
-  if (Array.isArray(locationState?.selectedProductIds) && locationState.selectedProductIds.length > 0) {
-    return locationState.selectedProductIds
+  const fromCart = locationState?.selectedCartIds ?? locationState?.selectedProductIds
+  if (Array.isArray(fromCart) && fromCart.length > 0) {
+    return fromCart
   }
   try {
     const raw = sessionStorage.getItem(SELECTED_CART_STORAGE_KEY)
@@ -73,7 +75,8 @@ function CheckoutSteps({ step }) {
 }
 
 export default function CheckoutPage() {
-  const { cartVersion, demo, ready, syncing, refresh, items } = useCart()
+  const { cartVersion, demo, ready, syncing, refresh, items: singles, packs } = useCart()
+  const items = useMemo(() => cartRows(singles, packs), [singles, packs])
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -201,7 +204,7 @@ export default function CheckoutPage() {
     const effectiveVoucher = overrideVoucherCode !== undefined ? overrideVoucherCode : voucherCode
     const payload = {
       cartVersion,
-      selectedProductIds: selectedIds,
+      ...checkoutSelection(selectedIds),
       shipping,
       shippingMethod,
       voucherCode: effectiveVoucher.trim() || null,
@@ -216,6 +219,10 @@ export default function CheckoutPage() {
     if (sending.current || syncing || !ready) return
     if (previewSelection.selectedItems.length === 0) {
       setError('Vui lòng chọn ít nhất một sản phẩm cần mua từ giỏ hàng.')
+      return
+    }
+    if (hasUnavailableSelection(previewSelection.selectedItems)) {
+      setError('Mặt hàng đã chọn đang vượt tồn kho hoặc có linh kiện không khả dụng.')
       return
     }
     const addressError = administrativeAddressError({
@@ -291,11 +298,8 @@ export default function CheckoutPage() {
       setReconfirmNotice(recoveredFromTimeout
         ? 'Kết nối bị gián đoạn nhưng đơn hàng đã được tạo thành công trước đó. Hệ thống không tạo thêm đơn trùng.'
         : '')
-      // Remove only purchased IDs from stored selection, keeping unselected cart IDs
-      const orderedSet = new Set(order.items.map(item => item.productId))
-      const remainingSelected = selectedIds.filter(id => !orderedSet.has(id))
-      setSelectedIds(remainingSelected)
-      try { sessionStorage.setItem(SELECTED_CART_STORAGE_KEY, JSON.stringify(remainingSelected)) } catch { /* ignore */ }
+      setSelectedIds([])
+      try { sessionStorage.removeItem(SELECTED_CART_STORAGE_KEY) } catch { /* ignore */ }
       await refresh()
 
       if (order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID') {
@@ -324,7 +328,7 @@ export default function CheckoutPage() {
         try {
           const { data } = await orderApi.quote({
             cartVersion: freshCart?.cartVersion ?? errData.cartVersion ?? cartVersion,
-            selectedProductIds: selectedIds,
+            ...checkoutSelection(selectedIds),
             shipping,
             shippingMethod,
             voucherCode: invalidVoucher ? null : (voucherCode.trim() || null),
@@ -466,7 +470,7 @@ export default function CheckoutPage() {
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={busy || soldOut}
+                    disabled={busy || (soldOut && !checked)}
                     onChange={() => toggleSelectedProduct(item.id)}
                   />
                   {item.image ? (
@@ -477,7 +481,7 @@ export default function CheckoutPage() {
                   <div className="checkout-select-item__info">
                     <strong>{item.name}</strong>
                     <span>
-                      Số lượng: {item.quantity} · Đơn giá: {formatVND(item.price)}
+                      {item.packId ? `${item.items.length} linh kiện` : `Số lượng: ${item.quantity}`} · Đơn giá: {formatVND(item.price)}
                       {soldOut ? ' · Hết hàng' : overStock ? ` · Chỉ còn ${item.availableQuantity} sp` : ''}
                     </span>
                   </div>

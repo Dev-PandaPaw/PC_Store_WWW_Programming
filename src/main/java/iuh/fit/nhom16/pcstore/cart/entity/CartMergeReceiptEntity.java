@@ -4,12 +4,16 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity
 @Table(name = "cart_merge_receipts")
+@Getter
+@NoArgsConstructor
 public class CartMergeReceiptEntity {
 
     @Id
@@ -22,24 +26,8 @@ public class CartMergeReceiptEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
-    public CartMergeReceiptEntity() {
-    }
-
     public CartMergeReceiptEntity(UUID guestId, UUID cartId) {
         this.guestId = guestId;
         this.cartId = cartId;
-        this.createdAt = OffsetDateTime.now();
-    }
-
-    public UUID getGuestId() {
-        return guestId;
-    }
-
-    public UUID getCartId() {
-        return cartId;
-    }
-
-    public OffsetDateTime getCreatedAt() {
-        return createdAt;
     }
 }

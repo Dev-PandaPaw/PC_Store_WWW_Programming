@@ -9,7 +9,6 @@ import CatalogPage from "./pages/CatalogPage";
 import AdminProductsPage from "./pages/AdminProductsPage";
 import AiChatPage from "./pages/AiChatPage";
 import CartPage from "./pages/CartPage";
-import PcBuildPage from "./pages/PcBuildPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
@@ -53,7 +52,6 @@ export default function App() {
             element={<Navigate to="/advisory" replace />}
           />
           <Route path="/cart" element={<CartPage />} />
-          <Route path="/build-pc" element={<PcBuildPage />} />
           <Route path="/build-pc/3d" element={<Suspense fallback={<p role="status">Đang mở showroom…</p>}><BuildShowroomPage /></Suspense>} />
           <Route
             path="/checkout"

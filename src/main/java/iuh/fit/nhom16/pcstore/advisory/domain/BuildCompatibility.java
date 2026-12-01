@@ -76,7 +76,14 @@ public final class BuildCompatibility {
     public static String firstConflict(List<Item> items) {
         Item cpu=item(items,"cpu"),board=item(items,"mainboard"),ram=item(items,"ram"),gpu=item(items,"vga"),
                 psu=item(items,"psu"),pcCase=item(items,"case"),cooler=item(items,"cooling"),ssd=item(items,"storage");
-        if(different(socket(cpu),socket(board)) || different(memory(board),memory(ram))) return "CPU socket hoặc chuẩn RAM mainboard không khớp.";
+        String cpuSocket = socket(cpu), boardSocket = socket(board);
+        if (different(cpuSocket, boardSocket)) {
+            return "CPU dùng socket " + cpuSocket + ", mainboard dùng " + boardSocket + ". Hãy chọn CPU và mainboard cùng socket.";
+        }
+        String boardMemory = memory(board), ramMemory = memory(ram);
+        if (different(boardMemory, ramMemory)) {
+            return "Mainboard dùng " + boardMemory + ", RAM đang chọn là " + ramMemory + ". Hãy chọn RAM đúng chuẩn mainboard.";
+        }
         if(unsupported(board,"supported_cpu_families",text(cpu,"family")) || unsupported(cpu,"supported_memory_types",memory(ram))) return "Dòng CPU hoặc chuẩn RAM chưa được nền tảng hỗ trợ.";
         if(different(text(board,"memory_form_factor"),text(ram,"form_factor"))
                 || greater(ram,"capacity_gb",board,"max_memory_gb") || greater(ram,"module_count",board,"dimm_slots")) return "Kích thước, dung lượng hoặc số thanh RAM vượt giới hạn.";

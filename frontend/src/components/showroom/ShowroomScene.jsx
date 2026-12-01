@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { createAssembly } from './models'
 import { createDesk, createMonitor, deskCasePosition, deskCaseYaw, deskHeight, monitorPromptPosition } from './deskScene'
 
@@ -33,7 +29,7 @@ function dispose(root) {
   textures.forEach(texture => texture.dispose())
 }
 
-export default function ShowroomScene({ parts, monitor, monitorPrompt, settings, command, onPick, capture, onAvailability }) {
+function ShowroomScene({ parts, monitor, monitorPrompt, settings, command, onPick, capture, onAvailability }) {
   const surface = useRef(null)
   const engine = useRef(null)
   const runtime = useRef({ settings, onPick, onAvailability })
@@ -75,16 +71,11 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
     scene.environment = environment.texture
     scene.environmentIntensity = .72
     const camera = new T.PerspectiveCamera(38, 1, .01, 30)
-    const composer = new EffectComposer(renderer)
-    composer.renderTarget1.samples = composer.renderTarget2.samples = 4
-    const bloom = new UnrealBloomPass(new T.Vector2(1, 1), .22, .32, 2.1)
-    const output = new OutputPass()
-    composer.addPass(new RenderPass(scene, camera))
-    composer.addPass(bloom)
-    composer.addPass(output)
+    let effects
+    let loadingEffects = false
     const render = () => {
-      if (runtime.current.settings.quality === 'low') renderer.render(scene, camera)
-      else composer.render()
+      if (effects) effects.render()
+      else renderer.render(scene, camera)
     }
     const controls = new OrbitControls(camera, canvas)
     controls.enableDamping = true
@@ -130,19 +121,25 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
     shadow.rotation.x = -Math.PI / 2
     shadow.position.y = .001
     scene.add(shadow)
-    const desk = createDesk()
-    scene.add(desk)
-
+    let desk
+    let monitorProduct
+    let displayedMonitor
     let assembly
+    let builtParts
     let display
     let alive = true
+    let inView = true
+    let contextReady = true
     let frame = 0
     let previous = 0
+    let invalidated = false
     let started = 0
     let assemble = 0
     let selected
-    let lastMode
-    let lastExploded
+    let lastOptions
+    let width = 0
+    let height = 0
+    let pixelRatio = 0
     let view = 'perspective'
     const target = new T.Vector3()
     const movement = new T.Vector3()
@@ -151,11 +148,36 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
     const spectrumColor = new T.Color()
     const fanOffColor = new T.Color('#8e8d89')
     const fanLitColor = new T.Color('#666463')
+    const diffuserOffColor = new T.Color('#c9c7c4')
+    const ledStates = new WeakMap()
     const outline = new T.BoxHelper(new T.Group(), '#64e4f0')
     outline.visible = false
     scene.add(outline)
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const draw = () => { if (alive && !frame) frame = requestAnimationFrame(tick) }
+    const visible = () => alive && contextReady && inView && !document.hidden
+    const queueFrame = () => { if (visible() && !frame) frame = requestAnimationFrame(tick) }
+    const draw = () => { invalidated = true; queueFrame() }
+    const updateVisibility = () => {
+      if (visible()) { previous = 0; draw() }
+      else if (frame) { cancelAnimationFrame(frame); frame = 0 }
+    }
+
+    function updateEffects(quality) {
+      if (quality !== 'high') {
+        effects?.dispose()
+        effects = undefined
+      } else if (!effects && !loadingEffects) {
+        loadingEffects = true
+        import('./postprocessing').then(({ createPostprocessing }) => {
+          if (!alive || !contextReady || runtime.current.settings.quality !== 'high') return
+          effects = createPostprocessing(renderer, scene, camera)
+          if (width && height) effects.resize(width, height, pixelRatio)
+          draw()
+        }).catch(() => {
+          // The directly rendered scene remains available if effects cannot load.
+        }).finally(() => { loadingEffects = false })
+      }
+    }
     function setView(next = view) {
       view = next
       const { desk: onDesk, exploded } = runtime.current.settings
@@ -174,10 +196,13 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
       const { clientWidth, clientHeight } = host
       if (!clientWidth || !clientHeight) return
       const quality = { low: 1, medium: 1.5, high: 2 }[runtime.current.settings.quality]
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality))
-      renderer.setSize(clientWidth, clientHeight, false)
-      composer.setPixelRatio(renderer.getPixelRatio())
-      composer.setSize(clientWidth, clientHeight)
+      const nextRatio = Math.min(window.devicePixelRatio || 1, quality)
+      if (clientWidth === width && clientHeight === height && nextRatio === pixelRatio) return
+      width = clientWidth
+      height = clientHeight
+      pixelRatio = nextRatio
+      renderer.setDrawingBufferSize(width, height, pixelRatio)
+      effects?.resize(width, height, pixelRatio)
       const aspect = clientWidth / clientHeight
       const changed = Math.abs(camera.aspect - aspect) > .02
       camera.aspect = aspect
@@ -185,24 +210,31 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
       if (changed && runtime.current.settings.desk) setView()
       draw()
     }
-    function refresh() {
+    function refresh(modelChanged = false) {
       const options = runtime.current.settings
       // White paint reflects substantially more light than the black chassis.
       // Reduce the studio fill and exposure together to retain panel shading;
       // RGB emission stays independent of the case finish and light rig.
-      const whiteCase = assembly?.layout.white
-      renderer.toneMappingExposure = whiteCase ? .88 : 1.05
-      scene.environmentIntensity = whiteCase ? .38 : .72
-      ambient.intensity = whiteCase ? .30 : .46
-      key.intensity = whiteCase ? 1.8 : 2.4
-      studioLights[0].intensity = whiteCase ? .75 : 1.65
-      studioLights[1].intensity = whiteCase ? .55 : .85
-      renderer.shadowMap.enabled = options.quality !== 'low'
-      renderer.shadowMap.needsUpdate = true
-      if (lastMode !== options.desk || lastExploded !== options.exploded) {
+      if (modelChanged || !lastOptions) {
+        const whiteCase = assembly?.layout.white
+        renderer.toneMappingExposure = whiteCase ? .88 : 1.05
+        scene.environmentIntensity = whiteCase ? .38 : .72
+        ambient.intensity = whiteCase ? .30 : .46
+        key.intensity = whiteCase ? 1.8 : 2.4
+        studioLights[0].intensity = whiteCase ? .75 : 1.65
+        studioLights[1].intensity = whiteCase ? .55 : .85
+      }
+      if (options.quality !== lastOptions?.quality) {
+        renderer.shadowMap.enabled = options.quality !== 'low'
+        updateEffects(options.quality)
+        resize()
+      }
+      if (modelChanged || options.desk !== lastOptions?.desk || options.exploded !== lastOptions?.exploded
+          || options.hidden !== lastOptions?.hidden || options.glass !== lastOptions?.glass || options.quality !== lastOptions?.quality) {
+        renderer.shadowMap.needsUpdate = true
+      }
+      if (options.desk !== lastOptions?.desk || options.exploded !== lastOptions?.exploded) {
         assemble = 0
-        lastMode = options.desk
-        lastExploded = options.exploded
         const extent = options.desk ? 1.3 : .60
         Object.assign(key.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent })
         key.shadow.camera.updateProjectionMatrix()
@@ -215,25 +247,30 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
         controls.maxAzimuthAngle = options.desk ? 1.28 : Infinity
         setView()
       }
-      desk.visible = options.desk
+      if (options.desk !== lastOptions?.desk) updateDesk()
       shadow.visible = !options.desk
       if (assembly) {
         assembly.root.position.set(...(options.desk ? deskCasePosition : [0, 0, 0]))
         assembly.root.rotation.y = options.desk ? deskCaseYaw : 0
       }
-      setStatus('ready')
-      runtime.current.onAvailability(true)
-      resize()
+      lastOptions = options
+      draw()
     }
     function tick(now) {
       frame = 0
-      if (!alive) return
-      const delta = Math.min(.05, (now - previous) / 1000 || 0)
-      previous = now
+      if (!visible()) return
       const options = runtime.current.settings
+      if (!invalidated && options.quality !== 'high' && previous && now - previous < 1000 / 30 - 1) {
+        queueFrame()
+        return
+      }
+      invalidated = false
+      const delta = previous ? Math.min(.05, (now - previous) / 1000) : 0
+      previous = now
       controls.autoRotate = options.rotate && !reducedMotion
       let moving = false
       let animatedLights = false
+      let highlightMoved = false
       if (assembly) {
         const glass = assembly.nodes.get('case')?.userData.glass
         if (glass) glass.visible = options.glass && !options.exploded && !assemble
@@ -248,7 +285,10 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
           }
           movement.copy(node.userData.mount).addScaledVector(node.userData.separation, spread)
           const remaining = node.position.distanceToSquared(movement)
-          if (remaining > 0) renderer.shadowMap.needsUpdate = true
+          if (remaining > 0) {
+            renderer.shadowMap.needsUpdate = true
+            if (slot === options.active) highlightMoved = true
+          }
           if (reducedMotion || remaining < .00000003) node.position.copy(movement)
           else { node.position.lerp(movement, .24); moving = true }
         }
@@ -259,37 +299,53 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
         if (options.power && !reducedMotion) {
           assembly.effects.rotors.forEach(rotor => { rotor.rotation.z -= delta * 8 })
         }
-        assembly.effects.leds.forEach(({ material, halo, light, diffuser, slot, ring }, index) => {
+        assembly.effects.leds.forEach((led, index) => {
+          const { material, halo, light, diffuser, slot, ring } = led
+          if (!assembly.nodes.get(slot).visible) return
           const style = options.rgb[slot] || options.rgb.all
-          const phase = reducedMotion ? 0 : now / 1000 * style.speed
-          let intensity = style.brightness
+          const powered = options.power && style.mode !== 'off' && style.brightness > 0
+          const animate = powered && !reducedMotion && style.mode !== 'static' && style.speed > 0
+          animatedLights ||= animate
+          let state = ledStates.get(led)
+          if (!state) { state = {}; ledStates.set(led, state) }
+          const changed = state.style !== style || state.powered !== powered
+          if (!changed && !animate) return
+          state.style = style
+          state.powered = powered
+          const phase = animate ? now / 1000 * style.speed : 0
+          let intensity = powered ? style.brightness : 0
           ledColor.set(style.color)
-          if (['rainbow', 'cycle', 'wave'].includes(style.mode)) {
+          const spatial = style.mode === 'rainbow' || style.mode === 'wave'
+          if (spatial || style.mode === 'cycle') {
             const offset = style.mode === 'rainbow' ? index * .075 : style.mode === 'wave' ? index * .10 : 0
             ledColor.setHSL((phase * .18 + offset) % 1, .90, .58, T.SRGBColorSpace)
           }
           if (style.mode === 'breathing' || style.mode === 'wave') intensity *= .62 + .38 * Math.sin(phase * 4 + (style.mode === 'wave' ? index : 0))
-          if (style.mode === 'off' || !options.power) intensity = 0
           if (diffuser) {
             material.color.copy(intensity > 0 ? fanLitColor : fanOffColor).lerp(ledColor, Math.min(.80, intensity * .95))
           } else {
-            material.color.set('#c9c7c4').lerp(ledColor, Math.min(.72, intensity * .62))
+            material.color.copy(diffuserOffColor).lerp(ledColor, Math.min(.72, intensity * .62))
           }
           material.emissive.copy(ledColor)
           material.emissiveIntensity = intensity * (diffuser ? 1.8 : 3.0)
           if (ring) {
-            const colors = ring.geometry.attributes.color
-            const positions = ring.geometry.attributes.position
-            const spatial = style.mode === 'rainbow' || style.mode === 'wave'
-            for (let vertex = 0; vertex < colors.count; vertex++) {
-              if (intensity === 0) spectrumColor.set('#c9c7c4')
-              else if (spatial) {
-                const angle = Math.atan2(positions.getY(vertex), positions.getX(vertex)) / (Math.PI * 2)
-                spectrumColor.setHSL((angle + phase * .18 + index * .075 + 1) % 1, .85, .58, T.SRGBColorSpace)
-              } else spectrumColor.copy(ledColor)
-              colors.setXYZ(vertex, spectrumColor.r, spectrumColor.g, spectrumColor.b)
+            // Breathing only changes intensity. Its vertex colors can stay on the GPU.
+            if (changed || (animate && style.mode !== 'breathing')) {
+              const colors = ring.geometry.attributes.color
+              if (powered && spatial && !state.angles) {
+                const positions = ring.geometry.attributes.position
+                state.angles = Float32Array.from({ length: colors.count }, (_, vertex) =>
+                  Math.atan2(positions.getY(vertex), positions.getX(vertex)) / (Math.PI * 2))
+              }
+              const offset = phase * .18 + index * .075 + 1
+              for (let vertex = 0; vertex < colors.count; vertex++) {
+                if (!powered) spectrumColor.copy(diffuserOffColor)
+                else if (spatial) spectrumColor.setHSL((state.angles[vertex] + offset) % 1, .85, .58, T.SRGBColorSpace)
+                else spectrumColor.copy(ledColor)
+                colors.setXYZ(vertex, spectrumColor.r, spectrumColor.g, spectrumColor.b)
+              }
+              colors.needsUpdate = true
             }
-            colors.needsUpdate = true
             ring.material.emissiveIntensity = intensity * 4.5
             ring.material.color.setScalar(intensity > 0 ? 1 : .18)
           }
@@ -298,15 +354,14 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
           halo.material.opacity = intensity * (diffuser ? .16 : .20)
           light.color.copy(ledColor)
           light.intensity = intensity * .008
-          animatedLights ||= intensity > 0 && style.mode !== 'static' && assembly.nodes.get(slot).visible
         })
       }
       const highlighted = assembly?.nodes.get(options.active)
       outline.visible = Boolean(highlighted?.visible && !options.desk && options.active !== 'case')
       if (outline.visible) {
         if (selected !== highlighted) { selected = highlighted; outline.setFromObject(highlighted) }
-        else outline.update()
-      }
+        else if (highlightMoved) outline.update()
+      } else selected = undefined
       const cameraMoving = controls.update(delta)
       const prompt = monitorPrompt.current
       if (options.desk && prompt) {
@@ -321,9 +376,13 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
       }
       render()
       const animated = options.power && !reducedMotion && (animatedLights || assembly?.effects.rotors.length)
-      if (moving || controls.autoRotate || cameraMoving || animated) draw()
+      if (moving || controls.autoRotate || cameraMoving || animated) queueFrame()
     }
     function rebuild(nextParts) {
+      // Changing the optional monitor alone does not change the PC assembly.
+      if (builtParts && Object.keys(nextParts).length === Object.keys(builtParts).length
+          && Object.entries(nextParts).every(([slot, part]) => builtParts[slot] === part)) return
+      builtParts = nextParts
       const previousLayout = assembly?.layout
       if (assembly) { scene.remove(assembly.root); dispose(assembly.root) }
       assembly = createAssembly(nextParts, draw)
@@ -333,15 +392,32 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
         const active = assembly.nodes.get(runtime.current.settings.active)
         if (active) active.position.add(new T.Vector3(0, .045, .04))
       }
-      refresh()
-      draw()
+      refresh(true)
+      setStatus('ready')
+      runtime.current.onAvailability(true)
     }
-    function setMonitor(nextMonitor) {
+    function updateDesk() {
+      const enabled = runtime.current.settings.desk
+      if (!enabled) {
+        if (desk) desk.visible = false
+        return
+      }
+      if (!desk) {
+        desk = createDesk()
+        scene.add(desk)
+      }
+      desk.visible = true
+      if (displayedMonitor === monitorProduct) return
       if (display) { desk.remove(display); dispose(display) }
-      display = nextMonitor ? createMonitor(nextMonitor, draw) : undefined
+      displayedMonitor = monitorProduct
+      display = monitorProduct ? createMonitor(monitorProduct, draw) : undefined
       if (display) desk.add(display)
       renderer.shadowMap.needsUpdate = true
       draw()
+    }
+    function setMonitor(nextMonitor) {
+      monitorProduct = nextMonitor
+      updateDesk()
     }
     const raycaster = new T.Raycaster()
     const pointer = new T.Vector2()
@@ -379,12 +455,21 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
     }
     const contextLost = event => {
       event.preventDefault()
+      contextReady = false
+      updateVisibility()
       setStatus('unavailable')
       runtime.current.onAvailability(false)
     }
     const contextRestored = () => setRetry(value => value + 1)
     const observer = new ResizeObserver(resize)
     observer.observe(host)
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      if (inView === entry.isIntersecting) return
+      inView = entry.isIntersecting
+      updateVisibility()
+    })
+    visibilityObserver.observe(host)
+    document.addEventListener('visibilitychange', updateVisibility)
     canvas.addEventListener('pointerdown', pointerDown)
     canvas.addEventListener('pointerup', pointerUp)
     canvas.addEventListener('keydown', keyboard)
@@ -411,13 +496,13 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
       alive = false
       cancelAnimationFrame(frame)
       observer.disconnect()
+      visibilityObserver.disconnect()
+      document.removeEventListener('visibilitychange', updateVisibility)
       controls.dispose()
       dispose(scene)
       environment.dispose()
       key.shadow.dispose()
-      bloom.dispose()
-      output.dispose()
-      composer.dispose()
+      effects?.dispose()
       renderer.dispose()
       canvas.removeEventListener('webglcontextlost', contextLost)
       canvas.removeEventListener('webglcontextrestored', contextRestored)
@@ -446,6 +531,8 @@ export default function ShowroomScene({ parts, monitor, monitorPrompt, settings,
     </div>}
   </>
 }
+
+export default memo(ShowroomScene)
 
 function makeShadowTexture() {
   const canvas = document.createElement('canvas')
