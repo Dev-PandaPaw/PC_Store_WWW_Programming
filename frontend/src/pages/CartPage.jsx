@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, Package, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCart } from '../contexts/cartContextStore'
+import useCartCheckout from '../hooks/useCartCheckout'
 import { formatVND } from '../utils/cart'
 import { SELECTED_CART_STORAGE_KEY, calculateSelectedPreview } from '../utils/checkout'
 import { cartRows, hasUnavailableSelection, packSelectionId } from '../utils/cartPacks'
@@ -9,6 +10,7 @@ import CartDemoPanel from '../components/CartDemoPanel'
 import CartPackDetails from '../components/CartPackDetails'
 import Breadcrumbs from '../components/Breadcrumbs'
 import CartQuantity from '../components/CartQuantity'
+import CheckoutLoginDialog from '../components/CheckoutLoginDialog'
 import PersonalizedRecommendations from '../components/PersonalizedRecommendations'
 
 function loadStoredSelectedIds() {
@@ -23,9 +25,9 @@ function loadStoredSelectedIds() {
 }
 
 export default function CartPage() {
-  const { items: singles, packs, addItem, removePack, setQuantity, removeItem, clearCart, totalCount, ready } = useCart()
+  const { items: singles, packs, addItem, removePack, setQuantity, removeItem, clearCart, totalCount, ready, syncing } = useCart()
+  const { authLoading, loginRequired, startCheckout, confirmLogin, dismissLogin } = useCartCheckout()
   const items = useMemo(() => cartRows(singles, packs), [singles, packs])
-  const navigate = useNavigate()
   const location = useLocation()
 
   useEffect(() => {
@@ -104,10 +106,7 @@ export default function CartPage() {
       setFeedback('Một số sản phẩm đã chọn đang vượt quá tồn kho khả dụng. Vui lòng điều chỉnh số lượng trước khi mua.')
       return
     }
-    try {
-      sessionStorage.setItem(SELECTED_CART_STORAGE_KEY, JSON.stringify(effectiveSelectedIds))
-    } catch { /* ignore */ }
-    navigate('/checkout', { state: { selectedCartIds: effectiveSelectedIds } })
+    startCheckout(preview.selectedItems)
   }
 
   const clear = async () => {
@@ -209,14 +208,6 @@ export default function CartPage() {
             </button>
           </div>
           <aside className="cart-summary">
-            <button
-              type="button"
-              className="store-button"
-              onClick={proceedToCheckout}
-              disabled={preview.selectedItems.length === 0 || hasOverStockSelected || clearing}
-            >
-              Mua hàng ({preview.selectedQuantity}) <ArrowRight size={16} />
-            </button>
             <h2>Tổng quan chọn mua</h2>
             <div>
               <span>Mặt hàng đã chọn</span>
@@ -232,15 +223,24 @@ export default function CartPage() {
             </div>
             {hasOverStockSelected && <p className="cart-quantity-error" role="status">Mặt hàng đã chọn đang vượt tồn kho hoặc có linh kiện không khả dụng.</p>}
             <p>Các sản phẩm không chọn sẽ được giữ nguyên trong giỏ hàng của bạn.</p>
-            <Link className="store-button" to="/catalog">
-              Tiếp tục mua sắm <ArrowRight size={16} />
-            </Link>
             <Link className="text-link" to="/advisory">
               Tìm cấu hình phù hợp <ArrowRight size={15} />
             </Link>
+            <div className="cart-summary__actions">
+              <Link className="store-button cart-summary__continue" to="/catalog">Tiếp tục mua sắm</Link>
+              <button
+                type="button"
+                className="store-button"
+                onClick={proceedToCheckout}
+                disabled={preview.selectedItems.length === 0 || hasOverStockSelected || clearing || syncing || authLoading}
+              >
+                Mua hàng ({preview.selectedQuantity}) <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
           </aside>
         </div>
       )}
+      {loginRequired && <CheckoutLoginDialog onClose={dismissLogin} onConfirm={confirmLogin} />}
 
       <PersonalizedRecommendations
         id="cart-personalized-recommendations"

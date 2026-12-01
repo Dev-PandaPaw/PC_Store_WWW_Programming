@@ -1285,13 +1285,32 @@
 }
 .cart-pack-details li {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 3px 12px;
-  justify-content: space-between;
-  padding-block: 4px;
+  gap: 4px 12px;
+  padding-block: 6px;
   border-bottom: 1px solid #e8eef3;
 }
-.cart-pack-details li > span:last-child {
+.cart-pack-details__product {
+  display: flex;
+  align-items: center;
+  flex: 1 1 140px;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.cart-pack-details__product img {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  object-fit: contain;
+  border: 1px solid #e8eef3;
+  border-radius: 6px;
+  background: #fff;
+}
+.cart-pack-details__amount {
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 .cart-item__total {
@@ -1349,6 +1368,36 @@
   color: #8b9aab;
   font-size: 10px;
   line-height: 1.8;
+}
+.cart-summary__actions, .cart-summary > .cart-summary__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+.cart-summary__actions .store-button { padding-inline: 6px; gap: 5px; text-align: center; line-height: 1.35; }
+.cart-summary__actions .store-button svg { flex-shrink: 0; }
+.cart-summary__actions .store-button:disabled { opacity: .5; cursor: not-allowed; background: #123d54; }
+.cart-summary__actions .cart-summary__continue { background: #fff; color: #123d54; border-color: #123d54; }
+.cart-summary__actions .cart-summary__continue:hover { background: #f0f8fc; }
+.cart-login-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100% - 32px));
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #dce6ee;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 16px 38px rgb(15 23 42 / 18%);
+}
+.cart-login-dialog::backdrop { background: rgb(15 23 42 / 40%); }
+.cart-login-dialog h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.cart-login-dialog p { margin: 10px 0 22px; color: #475569; font-size: 14px; }
+.cart-login-dialog :is(button, a):focus-visible, .cart-summary__actions :is(button, a):focus-visible {
+  outline: 2px solid #147d9f;
+  outline-offset: 2px;
 }
 .storefront :is(a, button):focus-visible,
 .catalog-page :is(a, button, select):focus-visible,

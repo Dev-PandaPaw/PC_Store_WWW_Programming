@@ -12,8 +12,9 @@ export const orderApi = {
   quote: body => http.post(`${customer}/quotes`, body),
   place: (body, key) => http.post(customer, body, { headers: { 'Idempotency-Key': key }, timeout: 20000 }),
   checkIdempotency: key => http.get(`${customer}/idempotency/${encodeURIComponent(key)}`, { timeout: 10000 }),
-  get: (id, management = false) => http.get(`${management ? admin : customer}/${id}`),
-  list: (management, page = 0) => http.get(management ? admin : customer, { params: { page } }),
+  get: (id, management = false, signal) => http.get(`${management ? admin : customer}/${id}`, { signal }),
+  list: (management, page = 0, signal) => http.get(management ? admin : customer, { params: { page }, signal }),
+  summaries: (page, signal) => http.get(`${customer}/summaries`, { params: { page }, signal }),
   cancel: order => http.post(`${customer}/${order.id}/cancel`, { version: order.version, status: 'CANCELLED', reason: 'Khách hàng hủy đơn' }),
   createVnpayUrl: (orderId, amount, idempotencyKey) =>
     http.post('/v1/payments/vnpay/create-url', { orderId, amount, idempotencyKey }),

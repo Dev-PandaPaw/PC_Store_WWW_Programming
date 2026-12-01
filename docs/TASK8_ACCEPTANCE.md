@@ -1,5 +1,7 @@
 # Task 8 — Nghiệm thu tự động
 
+> Tài liệu lưu trữ. Kết quả dưới đây thuộc phiên bản còn luồng tư vấn cấu hình từ giỏ.
+
 Báo cáo máy đọc: `reports/task8/acceptance.json`. Bộ chạy lặp lại nằm ở
 `integration/task8/run_acceptance.py`. Kết quả hiện tại: PASS.
 

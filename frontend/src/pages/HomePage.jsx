@@ -1,7 +1,6 @@
-import React, { useCallback, useState } from 'react'
+import React from 'react'
 import { HeroSection } from '../components/gear/HeroSection'
 import { NewsSection } from '../components/gear/NewsSection'
-import { CartDrawer } from '../components/gear/CartDrawer'
 import { FlashDeal } from '../components/gear/FlashDeal'
 import PersonalizedRecommendations from '../components/PersonalizedRecommendations'
 import ProductSection from '../components/ProductSection'
@@ -11,10 +10,8 @@ import buildWideBanner from '../assets/promotions/build-pc-wide.webp'
 import { useCart } from '../contexts/cartContextStore'
 
 export default function HomePage() {
-  const { items, packs, addItem, removePack, setQuantity, removeItem, clearCart } = useCart()
-  const [isCartOpen, setIsCartOpen] = useState(false)
-  const closeCart = useCallback(() => setIsCartOpen(false), [])
-  const handleAddToCart = (product, quantity = 1) => addItem(product, quantity, () => setIsCartOpen(true))
+  const { addItem } = useCart()
+  const handleAddToCart = (product, quantity = 1) => addItem(product, quantity)
 
   return (
     <div className="storefront">
@@ -113,16 +110,6 @@ export default function HomePage() {
         onAddToCart={handleAddToCart}
       />
       <NewsSection />
-      <CartDrawer
-        isOpen={isCartOpen}
-        onClose={closeCart}
-        items={items}
-        packs={packs}
-        onRemovePack={removePack}
-        onUpdateQuantity={setQuantity}
-        onRemoveItem={removeItem}
-        onClearCart={clearCart}
-      />
     </div>
   )
 }

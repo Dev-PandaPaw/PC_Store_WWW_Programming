@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   administrativeAddressError,
   calculateSelectedPreview,
+  checkoutPurchaseRows,
   checkoutReviewRows,
   invalidatesQuote,
   isReconfirmationError,
@@ -113,6 +114,28 @@ test('selective cart preview computes subtotal and quantity only for chosen item
   assert.equal(preview.selectedSkuCount, 2)
   assert.equal(preview.selectedQuantity, 2)
   assert.equal(preview.selectedSubtotal, 3_500_000)
+})
+
+test('checkout caps quantity by stock across selected loose products and Custom PC packs', () => {
+  const items = [
+    { id: 'gpu', price: 12_000_000, quantity: 1, availableQuantity: 4 },
+    { id: 'mouse', price: 500_000, quantity: 1, availableQuantity: 3 },
+    { id: 'pack:pc', packId: 'pc', price: 14_000_000, quantity: 1, items: [
+      { productId: 'gpu', quantity: 1, availableQuantity: 4 },
+      { productId: 'cpu', quantity: 1, availableQuantity: 3 },
+    ] },
+  ]
+  const rows = checkoutPurchaseRows(items, ['gpu', 'pack:pc'], { gpu: 2 })
+  assert.deepEqual(rows.map(item => item.id), ['gpu', 'pack:pc'])
+  assert.equal(rows[0].purchaseLimit, 3)
+  assert.equal(rows[1].purchaseLimit, 2)
+  assert.equal(calculateSelectedPreview(rows).selectedSubtotal, 38_000_000)
+  const adjusted = checkoutPurchaseRows(items, ['gpu', 'pack:pc'], { gpu: 2, 'pack:pc': 2 })
+  assert.equal(adjusted[0].purchaseLimit, 2)
+  assert.equal(calculateSelectedPreview(adjusted).selectedSubtotal, 52_000_000)
+  assert.deepEqual(checkoutPurchaseRows(items, [], {}), [])
+  assert.equal(items[0].quantity, 1)
+  assert.equal(items[2].quantity, 1)
 })
 
 test('checkout review groups quoted parts by pack and keeps separately purchased quantities', () => {

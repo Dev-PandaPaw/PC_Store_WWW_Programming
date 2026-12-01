@@ -1,5 +1,40 @@
 # Đặt hàng ORD01–ORD15
 
+## Chuyển checkout sang JPA (30/11/2026)
+
+Luồng checkout đang dùng `sales.repository.OrderRepository` dựa trên JPA `EntityManager`, không còn `JdbcTemplate`. Đây là custom JPA repository; không bắt buộc mọi repository JPA phải kế thừa `JpaRepository`. Hibernate vẫn sử dụng JDBC driver bên dưới để giao tiếp PostgreSQL.
+
+`CheckoutEntities` ánh xạ đúng các bảng đang hoạt động: `sales_quotes`, `sales_quote_items`, `sales_orders`, `sales_order_items`, `sales_vouchers`, `sales_voucher_usages`, `sales_idempotency` và `sales_history`. Các DTO, endpoint, bảng và dữ liệu hiện có được giữ lại; không chuyển sang bảng `orders` legacy và không cần migration mới.
+
+| Phần thay đổi | Trước | Hiện tại | Mục đích |
+| --- | --- | --- | --- |
+| Lưu quote/đơn | SQL INSERT và tự gán từng tham số | `persist()` entity; `@ElementCollection` lưu snapshot dòng hàng | Tập trung ánh xạ cột, giảm lặp SQL/ResultSet |
+| Đọc đơn/voucher/lịch sử | SQL và RowMapper | EntityManager, JPQL, chuyển entity sang DTO trong transaction | Tránh lặp chuyển kiểu UUID, Instant, BigDecimal |
+| Khóa quote/đơn/sản phẩm/voucher | `SELECT ... FOR UPDATE` | `PESSIMISTIC_WRITE` | Tiếp tục tuần tự hóa cập nhật và bảo vệ tồn kho |
+| Cập nhật tồn kho | Conditional UPDATE | Đọc dưới khóa ghi, kiểm tra giới hạn rồi sửa entity | Giữ quy tắc không giữ âm/vượt tồn; Hibernate ghi thay đổi khi flush |
+| Version đơn/voucher | Tự cộng version bằng SQL | `@Version` | Hibernate kiểm tra version và tăng khi cập nhật |
+| Giữ số tiền theo đơn | Các cột snapshot đọc thủ công | Snapshot chung và Item embeddable | Giữ nguyên giá/điều kiện voucher đã chốt dù dữ liệu danh mục thay đổi |
+| Kiểm tra tài khoản | JdbcTemplate users/user_roles | Entity User được refresh và kiểm tra role trong transaction | Đồng nhất cách truy cập dữ liệu với giỏ và identity |
+| Gate cấu hình PC | JdbcTemplate đọc sản phẩm và khóa metadata | JPA khóa sản phẩm; native table lock qua EntityManager | Giữ kiểm tra version/giá và ngăn thay metadata giữa kiểm tra và commit |
+
+Flow: controller xác định tài khoản → service mở transaction → khóa giỏ JPA → kiểm tra idempotency → khóa quote → khóa sản phẩm theo UUID, kiểm tra lại giá/tồn → khóa và kiểm tra voucher → giữ hàng → persist đơn/chi tiết → ghi voucher usage, lịch sử, idempotency → trừ đúng số lượng đã mua trong giỏ → commit → gửi email bằng listener sau commit. Lỗi trước commit rollback toàn bộ, kể cả SQL đã flush.
+
+Các lần flush trong repository có chủ đích: kiểm tra lỗi ràng buộc sớm; bảo đảm đơn đã tồn tại trước các bảng con dùng `order_id`; cập nhật version trước khi tạo response. Flush không phải commit. Các ràng buộc unique quote/idempotency và transaction vẫn cần thiết; JPA không tự thay thế chúng.
+
+`OrderActorResolver` không lấy khóa `FOR SHARE` ở transaction chỉ đọc; endpoint ghi dùng `PESSIMISTIC_READ`. `PcBuildCheckoutGuard` còn một câu native SQL `LOCK TABLE ... IN SHARE MODE` thực thi qua JPA vì JPA không có API khóa bảng portable. Module thanh toán VNPay (`payment.application.PaymentService`) là luồng riêng và vẫn dùng JDBC; thay đổi này không viết lại callback hay chữ ký VNPay.
+
+JDBC vẫn phù hợp cho SQL đặc thù hoặc xử lý theo lô, và không kém an toàn hơn JPA khi dùng parameter binding/transaction/khóa đúng. Trong checkout cũ, chi phí bảo trì chủ yếu là SQL, tham số và RowMapper lặp ở nhiều chỗ, cùng việc trộn JDBC với giỏ JPA. JPA giảm phần lặp này, hỗ trợ dirty checking, mapping collection và version tự động. Đánh đổi: phải hiểu persistence context, lazy loading, thời điểm flush; có thể phát sinh N+1 và thêm SQL. Với collection snapshot, sửa một dòng có thể khiến Hibernate ghi lại nhiều dòng. Không khẳng định JPA nhanh hơn khi chưa benchmark.
+
+Kiểm thử không cần database ngoài:
+
+```powershell
+.\mvnw.cmd '-Dtest=OrderJpaPersistenceTest,OrderServiceTest,OrderShippingTest,PcBuildCheckoutGuardTest' test
+```
+
+`OrderJpaPersistenceTest` dùng H2 ở scope test để chạy ORM/SQL/transaction thật: quote/đơn/chi tiết/lịch sử/idempotency; sửa số lượng/tổng tiền/version; voucher/lượt dùng; rollback sau flush; tranh tồn kho; xung đột optimistic version; flow quote → đặt hàng → replay và giữ lại món chưa chọn/số lượng thêm từ tab khác. H2 không thay thế kiểm thử PostgreSQL: `OrderPostgresTest` vẫn cần `ORDER_TEST_DB_URL` để kiểm tra schema Flyway và khóa thực tế của PostgreSQL.
+
+Tham khảo: [Hibernate persistence context và dirty checking](https://docs.hibernate.org/stable/orm/userguide/html_single/), [Hibernate locking](https://github.com/hibernate/hibernate-orm/blob/main/documentation/src/main/asciidoc/userguide/chapters/locking/Locking.adoc).
+
 ## Chạy demo
 
 Yêu cầu Java 21, Maven, Node.js và PostgreSQL với schema UUID đang dùng. Đăng nhập/đăng ký dùng AuthService và AuthController từ nhánh development; không dùng tài khoản giả lập mặc định.
@@ -41,7 +76,7 @@ src/main/java/iuh/fit/nhom16/pcstore/
     dto/            Request/response, snapshot dòng hàng và quote
     model/          OrderStatus: luật chuyển trạng thái
     service/        OrderService: transaction, nghiệp vụ, thông báo, hết hạn
-    repository/     OrderRepository: SQL có tham số, khóa hàng
+    repository/     OrderRepository + CheckoutEntities: JPA EntityManager, JPQL, khóa hàng
     security/       OrderActorResolver: ACTIVE + role từ database
     exception/      OrderException: mã lỗi nghiệp vụ
     configuration/ Clock UTC, scheduling, async email

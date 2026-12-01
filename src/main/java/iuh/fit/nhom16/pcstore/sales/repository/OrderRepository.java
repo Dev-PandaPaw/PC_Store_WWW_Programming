@@ -2,11 +2,15 @@ package iuh.fit.nhom16.pcstore.sales.repository;
 
 import iuh.fit.nhom16.pcstore.catalog.domain.Product;
 import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.*;
+import iuh.fit.nhom16.pcstore.sales.dto.VoucherAdminDtos.Settings;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
 import iuh.fit.nhom16.pcstore.sales.model.OrderStatus;
 import iuh.fit.nhom16.pcstore.sales.repository.CheckoutEntities.*;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.LockModeType;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +28,8 @@ import java.util.UUID;
 @Repository("salesJpaOrderRepository")
 @Transactional
 public class OrderRepository {
+    private static final int ORDER_PAGE_SIZE = 20;
+
     private final EntityManager em;
     private final Clock clock;
 
@@ -100,6 +106,67 @@ public class OrderRepository {
                 order by v.minOrderSubtotal, v.code
                 """, VoucherEntity.class).setParameter("now", now).getResultList().stream()
                 .map(VoucherEntity::option).toList();
+    }
+
+    public List<Voucher> percentVouchers(String query, int offset, int limit) {
+        return em.createQuery("""
+                select v from CheckoutVoucher v where v.discountType = 'PERCENT'
+                and (:query = '' or locate(:query, lower(v.code)) > 0 or locate(:query, lower(v.description)) > 0)
+                order by v.code
+                """, VoucherEntity.class).setParameter("query", query)
+                .setFirstResult(offset).setMaxResults(limit).getResultList().stream()
+                .map(VoucherEntity::view).toList();
+    }
+
+    public Voucher createPercentVoucher(String code, Settings settings) {
+        VoucherEntity entity = new VoucherEntity();
+        entity.code = code;
+        entity.discountType = "PERCENT";
+        applyVoucherSettings(entity, settings);
+        try {
+            em.persist(entity);
+            em.flush();
+        } catch (EntityExistsException ex) {
+            throw duplicateVoucher();
+        } catch (ConstraintViolationException ex) {
+            if ("23505".equals(ex.getSQLState())) {
+                throw duplicateVoucher();
+            }
+            throw ex;
+        }
+        return entity.view();
+    }
+
+    public Voucher updatePercentVoucher(String code, long expectedVersion, Settings settings) {
+        VoucherEntity entity = voucher(code, true).filter(v -> "PERCENT".equals(v.discountType))
+                .orElseThrow(() -> new OrderException(HttpStatus.NOT_FOUND, "VOUCHER_NOT_FOUND", "Không tìm thấy mã giảm giá phần trăm."));
+        if (entity.version != expectedVersion) {
+            throw OrderException.conflict("VOUCHER_VERSION_CONFLICT",
+                    "Mã hoặc số lượt sử dụng đã thay đổi. Hãy tải lại danh sách và mở lại mã để chỉnh sửa.");
+        }
+        if (settings.usageLimit() != null && settings.usageLimit() < entity.usedCount) {
+            throw OrderException.conflict("VOUCHER_LIMIT_BELOW_USAGE",
+                    "Tổng lượt cho phép phải từ " + entity.usedCount + " trở lên vì mã đã được sử dụng.");
+        }
+        applyVoucherSettings(entity, settings);
+        em.flush();
+        return entity.view();
+    }
+
+    private static OrderException duplicateVoucher() {
+        return OrderException.conflict("VOUCHER_CODE_EXISTS", "Mã giảm giá đã tồn tại.");
+    }
+
+    private static void applyVoucherSettings(VoucherEntity entity, Settings settings) {
+        entity.description = settings.description().trim();
+        entity.discountValue = settings.discountValue();
+        entity.minOrderSubtotal = settings.minOrderSubtotal();
+        entity.maxDiscountAmount = settings.maxDiscountAmount();
+        entity.usageLimit = settings.usageLimit();
+        entity.perUserLimit = settings.perUserLimit();
+        entity.active = settings.active();
+        entity.startsAt = settings.startsAt();
+        entity.expiresAt = settings.expiresAt();
     }
 
     public void consumeVoucher(String code, long expectedVersion, UUID orderId, UUID customerId, BigDecimal discountAmount) {
@@ -199,7 +266,20 @@ public class OrderRepository {
                 + (customer == null ? "" : "where o.customerId = :customer ")
                 + "order by o.createdAt desc, o.id", UUID.class);
         if (customer != null) query.setParameter("customer", customer);
-        return query.setFirstResult(Math.toIntExact(page * 20L)).setMaxResults(20).getResultList();
+        return query.setFirstResult(Math.multiplyExact(page, ORDER_PAGE_SIZE)).setMaxResults(ORDER_PAGE_SIZE).getResultList();
+    }
+
+    public OrderSummaryPage listCustomerSummaries(UUID customer, int page) {
+        List<OrderSummary> rows = em.createQuery("""
+                select o.id, o.code, o.recipient, o.phone, o.address, o.shippingMethod, o.paymentMethod,
+                       o.status, o.paymentStatus, o.version, o.expiresAt, o.createdAt, o.total
+                from CheckoutOrder o
+                where o.customerId = :customer
+                order by o.createdAt desc, o.id
+                """, OrderSummary.class).setParameter("customer", customer)
+                .setFirstResult(Math.multiplyExact(page, ORDER_PAGE_SIZE)).setMaxResults(ORDER_PAGE_SIZE + 1).getResultList();
+        boolean hasNext = rows.size() > ORDER_PAGE_SIZE;
+        return new OrderSummaryPage(hasNext ? rows.subList(0, ORDER_PAGE_SIZE) : rows, hasNext);
     }
 
     public List<UUID> expired(Instant now) {

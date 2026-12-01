@@ -1,0 +1,27 @@
+{
+  "source_sha256": "68688a3de85f41b3451c31ad3455b455f8b88d2147fd72e0db258ff5bef61dcb",
+  "output": "E:\\PC_Store_WWW_Programming\\docs\\reports\\WWW_PC_Store_Hoan_chinh.docx",
+  "usecases": 15,
+  "figures": 32,
+  "preserved_parts": [
+    "word/fontTable.xml",
+    "docProps/custom.xml",
+    "word/theme/theme1.xml",
+    "word/media/image3.png",
+    "word/media/image1.png",
+    "word/media/image12.jpg",
+    "word/media/image4.png",
+    "word/media/image6.png",
+    "word/media/image13.png",
+    "word/media/image8.png",
+    "word/media/image11.png",
+    "word/fonts/NotoSansSymbols-regular.ttf",
+    "word/fonts/NotoSansSymbols-bold.ttf",
+    "word/media/image2.png",
+    "word/media/image5.png",
+    "word/media/image9.png",
+    "word/media/image10.png",
+    "word/media/image7.png"
+  ],
+  "missing_parts": []
+}

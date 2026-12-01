@@ -33,8 +33,14 @@ export function componentItems(items, packs) {
   return [...parts.values()]
 }
 
+export function selectedCartComponents(rows) {
+  return rows.flatMap(item => item.packId
+    ? item.items.map(part => ({ ...part, quantity: part.quantity * item.quantity }))
+    : [item])
+}
+
 export function hasUnavailableSelection(rows) {
-  const products = rows.flatMap(item => item.packId ? item.items : [item])
   return rows.some(item => item.purchasable === false)
-    || componentItems(products).some(item => item.availableQuantity != null && item.quantity > item.availableQuantity)
+    || componentItems(selectedCartComponents(rows)).some(
+      item => item.availableQuantity != null && item.quantity > item.availableQuantity)
 }

@@ -1,213 +1,153 @@
-import React, { useEffect, useRef } from 'react'
-import { X, ShoppingBag, Trash2, ArrowRight } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import { ArrowRight, Package, ShoppingBag, Trash2, X } from 'lucide-react'
 import CartQuantity from '../CartQuantity'
 import CartPackDetails from '../CartPackDetails'
-import type { CartContextValue } from '../../contexts/cartContextTypes'
-import { CartItem, formatVND } from '../../utils/cart'
+import CheckoutLoginDialog from '../CheckoutLoginDialog'
+import useCartCheckout from '../../hooks/useCartCheckout'
+import { useCart } from '../../contexts/cartContextStore'
+import { formatVND } from '../../utils/cart'
+import { cartRows, hasUnavailableSelection } from '../../utils/cartPacks'
+import { calculateSelectedPreview } from '../../utils/checkout'
+import './CartDrawer.css'
 
-interface CartDrawerProps {
-  isOpen: boolean
-  onClose: () => void
-  items: CartItem[]
-  packs: CartContextValue['packs']
-  onRemovePack: (id: string) => void
-  onUpdateQuantity: (id: string, quantity: number) => Promise<{ success: boolean; message?: string }>
-  onRemoveItem: (id: string) => void
-  onClearCart: () => void
-}
+export function CartDrawer({ addedProductId, onClose }: { addedProductId: string; onClose: () => void }) {
+  const { items, packs, ready, syncing, setQuantity, removeItem, removePack,
+    notice, dismissNotice, canRetryAdd, retryLastAdd, refresh } = useCart()
+  const { authLoading, loginRequired, startCheckout, confirmLogin, dismissLogin } = useCartCheckout(onClose)
+  const [selectedIds, setSelectedIds] = useState([addedProductId])
+  const panel = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const rows = cartRows(items, packs).sort((a, b) => Number(b.id === addedProductId) - Number(a.id === addedProductId))
+  const selectableIds = rows.filter(item => item.purchasable !== false && item.availableQuantity !== 0)
+    .map(item => item.id)
+  const allSelected = selectableIds.length > 0 && selectableIds.every(id => selectedIds.includes(id))
+  const { selectedItems, selectedSubtotal, selectedQuantity } = calculateSelectedPreview(rows, selectedIds)
+  const unavailableSelection = hasUnavailableSelection(selectedItems)
 
-export const CartDrawer: React.FC<CartDrawerProps> = ({
-  isOpen,
-  onClose,
-  items,
-  packs,
-  onRemovePack,
-  onUpdateQuantity,
-  onRemoveItem,
-  onClearCart,
-}) => {
-  const panelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!isOpen) return
-    const previousFocus = document.activeElement as HTMLElement | null
+    const dialog = panel.current
+    if (!dialog) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    panelRef.current?.querySelector('button')?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-      if (event.key !== 'Tab') return
-      const targets = panelRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"]',
-      )
-      if (!targets?.length) return
-      const first = targets[0]
-      const last = targets[targets.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', onKeyDown)
-      if (previousFocus?.isConnected) previousFocus.focus()
-    }
-  }, [isOpen, onClose])
-  if (!isOpen) return null
+    if (!dialog.open) dialog.showModal()
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [])
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
-  ) + packs.reduce((sum, pack) => sum + Number(pack.subtotal), 0)
+  const close = () => panel.current?.close()
+  const toggleItem = (id: string) => setSelectedIds(current =>
+    current.includes(id) ? current.filter(itemId => itemId !== id) : [...current, id])
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-black/40 backdrop-blur-xs transition-opacity duration-300">
-      {/* Background click to dismiss */}
-      <div className="absolute inset-0" onClick={onClose} />
-
-      {/* Slide-out Drawer Panel */}
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Giỏ hàng"
-        className="relative z-10 flex h-full w-full max-w-sm flex-col bg-white shadow-2xl transition-transform duration-300 animate-in slide-in-from-right"
+    <>
+      <dialog
+        ref={panel}
+        className="cart-drawer"
+        aria-labelledby={titleId}
+        onClose={onClose}
+        onClick={event => {
+          if (event.target !== event.currentTarget) return
+          const bounds = event.currentTarget.getBoundingClientRect()
+          if (event.clientX < bounds.left || event.clientX > bounds.right ||
+              event.clientY < bounds.top || event.clientY > bounds.bottom) close()
+        }}
       >
-        {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3.5">
-          <h2 className="text-base font-black text-gray-900">
-            Giỏ hàng của bạn
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-black transition-colors"
-            aria-label="Đóng giỏ hàng"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Drawer Content */}
-        {items.length === 0 && packs.length === 0 ? (
-          /* Empty cart */
-          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-            {/* Shopping Cart Outline Icon with wheels */}
-            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-gray-50 text-gray-300">
-              <ShoppingBag className="h-10 w-10 stroke-[1.5]" />
+        <div className="cart-drawer__panel">
+          <header className="cart-drawer__header">
+            <span className="cart-drawer__header-icon"><ShoppingBag size={22} aria-hidden="true" /></span>
+            <div>
+              <h2 id={titleId}>Giỏ hàng</h2>
+              {ready && <p>{rows.length} mặt hàng</p>}
             </div>
-
-            <h3 className="text-sm font-bold text-gray-800">Giỏ hàng trống</h3>
-            <p className="mt-1 text-xs text-gray-500">
-              Hãy thêm sản phẩm vào giỏ hàng nhé!
-            </p>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-5 rounded border border-gray-300 bg-white px-5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-colors shadow-xs"
-            >
-              Tiếp tục mua sắm
+            <button type="button" className="cart-drawer__icon-button cart-drawer__close"
+              aria-label="Đóng giỏ hàng" onClick={close}>
+              <X size={22} />
             </button>
-          </div>
-        ) : (
-          /* Cart items list */
-          <div className="flex flex-1 flex-col justify-between overflow-hidden">
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-gray-100">
-              {packs.map(pack => (
-                <div key={pack.packId} className="pt-3 first:pt-0">
-                  <div className="flex justify-between gap-2 text-sm">
-                    <strong>{pack.name}</strong>
-                    <span>{formatVND(Number(pack.subtotal))}</span>
-                    <button type="button" aria-label={`Xóa ${pack.name}`} onClick={() => onRemovePack(pack.packId)}>
-                      <Trash2 size={16}/>
-                    </button>
-                  </div>
-                  <CartPackDetails pack={pack}/>
-                </div>
-              ))}
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="pt-3 first:pt-0 flex gap-3 items-center"
-                >
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-14 w-14 rounded object-cover border border-gray-200 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-semibold text-gray-900 truncate">
-                      {item.name}
-                    </h4>
-                    <span className="text-xs font-bold text-[#2563eb]">
-                      {formatVND(item.price)}
-                    </span>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <CartQuantity {...item} onUpdate={onUpdateQuantity} />
+          </header>
 
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.id)}
-                        className="text-gray-400 hover:text-blue-600 p-1"
-                        title="Xóa"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Cart summary */}
-            <div className="border-t border-gray-200 p-4 bg-gray-50 space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600 font-medium">Tổng tiền:</span>
-                <span className="text-base font-black text-[#2563eb]">
-                  {formatVND(subtotal)}
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <Link
-                  to="/cart"
-                  onClick={onClose}
-                  className="w-full rounded bg-[#2563eb] hover:bg-blue-700 py-2.5 text-xs font-bold text-white transition-colors flex items-center justify-center gap-1.5 shadow text-center"
-                >
-                  <span>Xem giỏ hàng</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-1 rounded border border-gray-300 bg-white py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100"
-                  >
-                    Tiếp tục mua sắm
+          {ready && rows.length > 0 && (
+            <label className="cart-drawer__select-all">
+              <input type="checkbox" checked={allSelected} disabled={selectableIds.length === 0}
+                onChange={() => setSelectedIds(allSelected ? [] : selectableIds)} />
+              Chọn tất cả mặt hàng khả dụng
+            </label>
+          )}
+          <div className="cart-drawer__body">
+            {notice && (
+              <div className="cart-drawer__error" role="alert">
+                <p>{notice}</p>
+                <div>
+                  <button type="button" onClick={canRetryAdd ? retryLastAdd : refresh}>
+                    {canRetryAdd ? 'Thử lại thao tác thêm' : 'Tải lại giỏ'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={onClearCart}
-                    className="rounded border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-50"
-                  >
-                    Xóa hết
-                  </button>
+                  <button type="button" onClick={dismissNotice}>Đóng thông báo</button>
                 </div>
               </div>
-            </div>
+            )}
+            {!ready && !notice && <p className="cart-drawer__empty" role="status">Đang tải giỏ hàng…</p>}
+            {ready && rows.length === 0 && (
+              <div className="cart-drawer__empty">
+                <ShoppingBag size={30} aria-hidden="true" />
+                <p>Giỏ hàng đang trống</p>
+                <button type="button" onClick={close}>Tiếp tục mua sắm</button>
+              </div>
+            )}
+            {ready && rows.length > 0 && (
+              <ul className="cart-drawer__items">
+                {rows.map(item => {
+                  const selected = selectedIds.includes(item.id)
+                  const unavailable = item.purchasable === false || item.availableQuantity === 0
+                  return (
+                    <li key={item.id} className="cart-drawer__item">
+                      <input type="checkbox" checked={selected} disabled={unavailable && !selected}
+                        aria-label={`Chọn mua ${item.name}`} onChange={() => toggleItem(item.id)} />
+                      <span className="cart-drawer__thumb">
+                        {item.image
+                          ? <img src={item.image} alt="" decoding="async" loading="lazy" />
+                          : <Package size={25} aria-hidden="true" />}
+                      </span>
+                      <div className="cart-drawer__item-content">
+                        <div className="cart-drawer__item-heading">
+                          <h3 title={item.name}>{item.name}</h3>
+                          <button type="button" className="cart-drawer__icon-button cart-drawer__remove"
+                            onClick={() => item.packId ? removePack(item.packId) : removeItem(item.id)}
+                            aria-label={`Xóa ${item.name}`}>
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                        {unavailable && <p className="cart-drawer__unavailable">Sản phẩm không khả dụng</p>}
+                        <div className="cart-drawer__item-controls">
+                          {!item.packId && <CartQuantity {...item} onUpdate={setQuantity} />}
+                          <strong className="cart-drawer__price">{formatVND(item.price * item.quantity)}</strong>
+                        </div>
+                        {item.packId && <CartPackDetails pack={item} />}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
-        )}
-      </div>
-    </div>
+
+          {ready && rows.length > 0 && (
+            <footer className="cart-drawer__footer">
+              <div className="cart-drawer__subtotal" aria-live="polite">
+                <div><span>Tạm tính</span><small>{selectedItems.length} mặt hàng đã chọn</small></div>
+                <strong>{formatVND(selectedSubtotal)}</strong>
+              </div>
+              {unavailableSelection && (
+                <p className="cart-drawer__unavailable" role="status">Kiểm tra lại tồn kho của các mặt hàng đã chọn.</p>
+              )}
+              <button type="button" className="cart-drawer__buy"
+                disabled={selectedItems.length === 0 || unavailableSelection || syncing || authLoading}
+                onClick={() => startCheckout(selectedItems)}>
+                Mua hàng ({selectedQuantity}) <ArrowRight size={18} aria-hidden="true" />
+              </button>
+              <button type="button" className="cart-drawer__continue" onClick={close}>Tiếp tục mua sắm</button>
+            </footer>
+          )}
+        </div>
+      </dialog>
+      {loginRequired && <CheckoutLoginDialog onClose={dismissLogin} onConfirm={confirmLogin} />}
+    </>
   )
 }

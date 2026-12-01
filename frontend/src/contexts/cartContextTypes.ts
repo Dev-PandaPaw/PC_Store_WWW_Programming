@@ -23,15 +23,17 @@ export interface ProductCartState {
 export interface CartContextValue {
   items: CartItem[]
   packs: { packId: string; name: string; subtotal: number; purchasable: boolean; items: {
-    productId: string; name: string; quantity: number; unitPrice: number; purchasable: boolean
+    productId: string; name: string; quantity: number; unitPrice: number; purchasable: boolean; image?: string
   }[] }[]
   addPack: (id: string, productIds: string[]) => Promise<CartMutationResult>
   removePack: (id: string) => Promise<CartMutationResult>
   addItem: (
     product: CartProduct,
     quantity?: number,
-    onAccepted?: () => void,
   ) => Promise<CartMutationResult>
+  cartPreviewProductId: string | null
+  closeCartPreview: () => void
+  canRetryAdd: boolean
   retryLastAdd: () => Promise<CartMutationResult>
   adding: boolean
   isAdding: (productId: string) => boolean
@@ -46,6 +48,7 @@ export interface CartContextValue {
   refresh: () => Promise<{ cartVersion?: number; items?: unknown[] } | null>
   cartVersion: number
   notice: string
+  dismissNotice: () => void
   demo: { userId: string | null } | null
   selectDemo: (userId: string | null) => Promise<CartMutationResult>
   productState: (product: CartProduct) => ProductCartState

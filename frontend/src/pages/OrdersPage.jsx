@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useCart } from '../contexts/cartContextStore'
+import { useAuth } from '../contexts/authContextStore'
 import CartDemoPanel from '../components/CartDemoPanel'
 import { orderApi, orderError, orderLabels, paymentMethodLabels, shippingMethodLabels } from '../services/orders'
 import { formatVND } from '../utils/cart'
@@ -8,6 +9,7 @@ import '../styles/orders.css'
 import useAdminAccess from '../hooks/useAdminAccess'
 import OrderReference from '../components/OrderReference'
 import { shortOrderCode } from '../utils/checkout'
+import { hasAdminRole } from '../utils/authorization'
 import { CalendarDays, MapPin, Package, RefreshCw, X } from 'lucide-react'
 
 const NEXT_ADMIN_STATUS = {
@@ -30,12 +32,91 @@ const ORDER_STATUS_TONE = {
   EXPIRED: 'negative',
 }
 
-function OrderCard({ order, management, busy, run }) {
+function OrderBreakdown({ order }) {
+  return (
+    <>
+      {order.items.map(item => (
+        <div className="order-row" key={item.productId}>
+          <span>{item.name} ({item.sku}) × {item.quantity} · {formatVND(Number(item.unitPrice))}</span>
+          <strong>{formatVND(Number(item.unitPrice) * item.quantity)}</strong>
+        </div>
+      ))}
+      <div className="order-row">
+        <span>Tạm tính</span>
+        <span>{formatVND(Number(order.subtotal ?? order.total))}</span>
+      </div>
+      <div className="order-row">
+        <span>Phí vận chuyển ({shippingMethodLabels[order.shippingMethod] || 'Vận chuyển nhanh'})</span>
+        <strong>{Number(order.shippingFee) === 0 ? 'Miễn phí' : formatVND(Number(order.shippingFee))}</strong>
+      </div>
+      {Number(order.discountAmount) > 0 && (
+        <div className="order-row checkout-discount-row">
+          <span>Giảm giá ({order.voucherCode})</span>
+          <strong>−{formatVND(Number(order.discountAmount))}</strong>
+        </div>
+      )}
+    </>
+  )
+}
+
+function OrderHistory({ order }) {
+  return (
+    <details>
+      <summary>Lịch sử trạng thái ({order.history?.length || 0})</summary>
+      <ol>
+        {order.history?.map((entry, index) => (
+          <li key={index}>
+            {new Date(entry.createdAt).toLocaleString('vi-VN')} · {orderLabels[entry.toStatus] || entry.toStatus} · {entry.reason}
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
+function CustomerOrderDetails({ id, orderId, hidden }) {
+  const [order, setOrder] = useState(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    orderApi.get(orderId, false, controller.signal).then(({ data }) => {
+      if (!controller.signal.aborted) setOrder(data)
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(orderError(err))
+    })
+    return () => controller.abort()
+  }, [orderId, attempt])
+
+  return (
+    <div id={id} className="order-list-card__details" hidden={hidden}>
+      {order ? (
+        <>
+          <OrderBreakdown order={order} />
+          <OrderHistory order={order} />
+        </>
+      ) : error ? (
+        <div className="order-error" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1) }}>Tải lại chi tiết</button>
+        </div>
+      ) : (
+        <p role="status">Đang tải chi tiết đơn hàng…</p>
+      )}
+    </div>
+  )
+}
+
+function OrderCard({ order, management, busy, run, onCancel }) {
   const [reason, setReason] = useState('')
+  const [showDetails, setShowDetails] = useState(null)
+  const detailsId = useId()
   const next = NEXT_ADMIN_STATUS[order.status]
   const cancellable = management
     ? ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PROCESSING'].includes(order.status) && order.paymentStatus !== 'PAID'
-    : ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status) && order.paymentStatus !== 'PAID'
+    : ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status) && order.paymentStatus !== 'PAID' &&
+      Date.parse(order.expiresAt) > Date.now()
 
   return (
     <article className="order-card order-list-card" aria-label={`Đơn hàng của ${order.recipient}`}>
@@ -65,26 +146,7 @@ function OrderCard({ order, management, busy, run }) {
           <p>{order.address}</p>
         </div>
       </div>
-      {order.items.map(item => (
-        <div className="order-row" key={item.productId}>
-          <span>{item.name} ({item.sku}) × {item.quantity} · {formatVND(Number(item.unitPrice))}</span>
-          <strong>{formatVND(Number(item.unitPrice) * item.quantity)}</strong>
-        </div>
-      ))}
-      <div className="order-row">
-        <span>Tạm tính</span>
-        <span>{formatVND(Number(order.subtotal ?? order.total))}</span>
-      </div>
-      <div className="order-row">
-        <span>Phí vận chuyển ({shippingMethodLabels[order.shippingMethod] || 'Vận chuyển nhanh'})</span>
-        <strong>{Number(order.shippingFee) === 0 ? 'Miễn phí' : formatVND(Number(order.shippingFee))}</strong>
-      </div>
-      {Number(order.discountAmount) > 0 && (
-        <div className="order-row checkout-discount-row">
-          <span>Giảm giá ({order.voucherCode})</span>
-          <strong>−{formatVND(Number(order.discountAmount))}</strong>
-        </div>
-      )}
+      {management && <OrderBreakdown order={order} />}
       <div className="order-row">
         <strong>Tổng thanh toán</strong>
         <strong>{formatVND(Number(order.total))}</strong>
@@ -96,14 +158,24 @@ function OrderCard({ order, management, busy, run }) {
         </label>
       )}
       <div className="order-actions">
+        {!management && (
+          <button
+            type="button"
+            aria-expanded={Boolean(showDetails)}
+            aria-controls={showDetails !== null ? detailsId : undefined}
+            onClick={() => setShowDetails(value => !value)}
+          >
+            {showDetails ? 'Thu gọn chi tiết' : 'Xem chi tiết và lịch sử'}
+          </button>
+        )}
         {cancellable && (
           <button
             type="button"
             className={management ? 'admin-list__button admin-list__button--negative' : undefined}
             disabled={busy || (management && !reason.trim())}
-            onClick={() => run(() => management
-              ? orderApi.transition(order, 'CANCELLED', reason)
-              : orderApi.cancel(order))}
+            onClick={() => management
+              ? run(() => orderApi.transition(order, 'CANCELLED', reason))
+              : onCancel(order)}
           >
             Hủy đơn
           </button>
@@ -119,17 +191,40 @@ function OrderCard({ order, management, busy, run }) {
           </button>
         )}
       </div>
-      <details>
-        <summary>Lịch sử trạng thái ({order.history?.length || 0})</summary>
-        <ol>
-          {order.history?.map((entry, index) => (
-            <li key={index}>
-              {new Date(entry.createdAt).toLocaleString('vi-VN')} · {orderLabels[entry.toStatus] || entry.toStatus} · {entry.reason}
-            </li>
-          ))}
-        </ol>
-      </details>
+      {management && <OrderHistory order={order} />}
+      {!management && showDetails !== null && (
+        <CustomerOrderDetails key={order.version} id={detailsId} orderId={order.id} hidden={!showDetails} />
+      )}
     </article>
+  )
+}
+
+function CancelOrderDialog({ order, onClose, onConfirm }) {
+  const dialog = useRef(null)
+
+  useEffect(() => {
+    if (!dialog.current.open) dialog.current.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      className="order-cancel-dialog"
+      aria-labelledby="cancel-order-title"
+      aria-describedby="cancel-order-description"
+      onClose={event => {
+        const confirmed = event.currentTarget.returnValue === 'confirm'
+        onClose()
+        if (confirmed) onConfirm(order)
+      }}
+    >
+      <h2 id="cancel-order-title">Hủy đơn hàng?</h2>
+      <p id="cancel-order-description">Bạn có chắc muốn hủy đơn {shortOrderCode(order.code)}?</p>
+      <form method="dialog" className="order-actions">
+        <button value="keep">Giữ đơn</button>
+        <button value="confirm" className="order-cancel-dialog__confirm">Xác nhận hủy</button>
+      </form>
+    </dialog>
   )
 }
 
@@ -229,48 +324,69 @@ function AdminOrdersList({ orders, loading, busy, error, load, run, page, setPag
 }
 
 export default function OrdersPage({ management = false }) {
-  const adminAccess = useAdminAccess(!management)
+  const { user, loading: authLoading } = useAuth()
   const { demo } = useCart()
+  const adminAccess = useAdminAccess(!management && (hasAdminRole(user) || (!user && Boolean(demo?.userId))))
   const location = useLocation()
   const [orders, setOrders] = useState([])
+  const [hasNext, setHasNext] = useState(false)
   const [page, setPage] = useState(0)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const generation = useRef(0)
+  const [pendingCancellation, setPendingCancellation] = useState(null)
+  const activeLoad = useRef(null)
 
   const load = useCallback(async () => {
-    const current = ++generation.current
+    if (authLoading) return
+    activeLoad.current?.abort()
+    const controller = new AbortController()
+    activeLoad.current = controller
     setLoading(true)
     try {
-      const { data } = await orderApi.list(management, page)
-      if (current === generation.current) {
-        setOrders(data)
+      const { data } = await (management
+        ? orderApi.list(true, page, controller.signal)
+        : orderApi.summaries(page, controller.signal))
+      if (!controller.signal.aborted) {
+        setOrders(management ? data : data.items)
+        setHasNext(!management && data.hasNext)
         setError('')
       }
     } catch (err) {
-      if (current === generation.current) {
+      if (!controller.signal.aborted) {
         setOrders([])
+        setHasNext(false)
         setError(orderError(err))
       }
     } finally {
-      if (current === generation.current) setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }, [management, page, demo?.userId])
+  }, [management, page, authLoading, user?.id, demo?.userId])
 
   useEffect(() => {
     setOrders([])
+    setPendingCancellation(null)
+    setNotice('')
     load()
-    return () => { generation.current++ }
+    return () => activeLoad.current?.abort()
   }, [load])
 
   const run = async action => {
     if (busy) return
     setBusy(true)
     setError('')
+    setNotice('')
     try {
-      await action()
-      await load()
+      const { data: updated } = await action()
+      if (management) {
+        await load()
+      } else {
+        setOrders(current => current.map(order => order.id === updated.id
+          ? { ...order, status: updated.status, paymentStatus: updated.paymentStatus, version: updated.version }
+          : order))
+        setNotice(`Đã hủy đơn hàng ${shortOrderCode(updated.code)}.`)
+      }
     } catch (err) {
       const message = orderError(err)
       await load()
@@ -303,20 +419,28 @@ export default function OrdersPage({ management = false }) {
         </div>
       )}
       {error && <p className="order-error" role="alert">{error}</p>}
+      {notice && <p className="order-created-notice" role="status">{notice}</p>}
       {loading ? (
         <p role="status">Đang tải đơn hàng…</p>
       ) : orders.length === 0 && !error ? (
         <p>Chưa có đơn hàng ở trang này.</p>
       ) : (
         orders.map(order => (
-          <OrderCard key={`${order.id}:${order.version}`} order={order} busy={busy} run={run} />
+          <OrderCard key={order.id} order={order} busy={busy} onCancel={setPendingCancellation} />
         ))
       )}
       <div className="order-actions">
         <button disabled={!page || loading || busy} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page + 1}</span>
-        <button disabled={orders.length < 20 || loading || busy} onClick={() => setPage(page + 1)}>Trang sau</button>
+        <button disabled={!hasNext || loading || busy} onClick={() => setPage(page + 1)}>Trang sau</button>
       </div>
+      {pendingCancellation && (
+        <CancelOrderDialog
+          order={pendingCancellation}
+          onClose={() => setPendingCancellation(null)}
+          onConfirm={order => run(() => orderApi.cancel(order))}
+        />
+      )}
     </div>
   )
 }

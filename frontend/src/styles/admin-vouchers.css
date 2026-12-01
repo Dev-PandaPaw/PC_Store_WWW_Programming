@@ -1,0 +1,47 @@
+.admin-voucher-form {
+  padding: 1.1rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.admin-voucher-form h2 {
+  margin: 0 0 0.9rem;
+  font-size: 1.05rem;
+}
+
+.admin-voucher-form__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.9rem;
+  padding: 0;
+  margin: 0 0 1rem;
+  border: 0;
+  min-width: 0;
+}
+
+.admin-voucher-form__fields label {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.admin-voucher-form__fields input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+
+.admin-voucher-form__fields .admin-voucher-form__toggle {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  min-height: 38px;
+}
+
+@media (min-width: 640px) {
+  .admin-voucher-form__wide { grid-column: span 2; }
+}

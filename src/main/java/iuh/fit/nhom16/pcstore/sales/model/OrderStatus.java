@@ -25,8 +25,10 @@ public enum OrderStatus {
             default -> false;
         };
         if (!allowed) {
-            throw OrderException.conflict("INVALID_ORDER_STATE",
-                    "Không thể chuyển trạng thái đơn hàng từ " + this + " sang " + target + ".");
+            String message = !admin && target == CANCELLED
+                    ? "Bạn chỉ có thể hủy đơn khi đơn đang chờ thanh toán hoặc chờ xác nhận."
+                    : "Không thể chuyển trạng thái đơn hàng từ " + this + " sang " + target + ".";
+            throw OrderException.conflict("INVALID_ORDER_STATE", message);
         }
     }
 }

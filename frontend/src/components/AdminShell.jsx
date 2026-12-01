@@ -67,6 +67,12 @@ export default function AdminShell() {
               Đơn hàng
             </NavLink>
             <NavLink
+              to="/admin/vouchers"
+              className={({ isActive }) => (isActive ? "is-active" : "")}
+            >
+              Mã giảm giá
+            </NavLink>
+            <NavLink
               to="/admin/users"
               className={({ isActive }) => (isActive ? "is-active" : "")}
             >

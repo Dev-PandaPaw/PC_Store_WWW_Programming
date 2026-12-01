@@ -1,5 +1,5 @@
 import { ADMIN_HOME, hasAdminRole } from './authorization.js'
-import { packSelectionId } from './cartPacks.js'
+import { componentItems, packSelectionId, selectedCartComponents } from './cartPacks.js'
 
 export const SELECTED_CART_STORAGE_KEY = 'pcstore:selectedCartIds'
 
@@ -51,6 +51,22 @@ export function calculateSelectedPreview(items, selectedIds) {
     selectedQuantity: chosen.reduce((sum, item) => sum + item.quantity, 0),
     selectedSubtotal: chosen.reduce((sum, item) => sum + Number(item.price ?? item.unitPrice ?? 0) * item.quantity, 0),
   }
+}
+
+export function checkoutPurchaseRows(items, selectedIds, quantities) {
+  const selected = resolveSelectedCartItems(items, selectedIds)
+    .map(item => ({ ...item, quantity: quantities[item.id] ?? item.quantity }))
+  const totals = new Map(componentItems(selectedCartComponents(selected)).map(part =>
+    [part.productId ?? part.id, part.quantity]))
+  return selected.map(item => {
+    const parts = item.packId ? componentItems(item.items) : [{ ...item, quantity: 1 }]
+    const limits = parts.map(part => {
+      const stock = Math.min(99, part.availableQuantity ?? 99)
+      const otherRows = totals.get(part.productId ?? part.id) - part.quantity * item.quantity
+      return Math.floor((stock - otherRows) / part.quantity)
+    })
+    return { ...item, purchaseLimit: Math.max(0, Math.min(99, ...limits)) }
+  })
 }
 
 export function checkoutReviewRows(quote, selectedItems) {

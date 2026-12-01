@@ -122,6 +122,8 @@
 .store-cart {
   position: relative;
   width: 58px;
+  color: inherit;
+  cursor: pointer;
 }
 
 .store-cart .store-icon {

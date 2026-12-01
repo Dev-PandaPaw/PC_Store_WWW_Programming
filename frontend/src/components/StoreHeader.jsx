@@ -115,7 +115,7 @@ function HeaderIcon({ name, className = '' }) {
   )
 }
 
-export default function StoreHeader() {
+export default function StoreHeader({ cartLinkRef }) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const { totalCount, ready: cartReady } = useCart()
@@ -195,6 +195,7 @@ export default function StoreHeader() {
           <div className="store-header__actions">
             <Link
               to="/cart"
+              ref={cartLinkRef}
               className="store-cart"
               aria-label={cartReady ? `Giỏ hàng (${totalCount} sản phẩm)` : 'Giỏ hàng'}
             >

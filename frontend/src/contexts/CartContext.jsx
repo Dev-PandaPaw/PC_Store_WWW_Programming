@@ -9,8 +9,7 @@ import { cartStockError, productCartState } from '../utils/cartStock'
 import { componentItems } from '../utils/cartPacks'
 import { executeIdempotentAdd, isRetryableAddError, prepareAddAttempt } from '../utils/cartAddIdempotency'
 import './CartNotice.css'
-import { CheckCircle2, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { ArrowRight, Check, X } from 'lucide-react'
 
 import { CartContext } from './cartContextStore'
 const emptyCart = () => ({ cartVersion: 0, items: [], packs: [], totalQuantity: 0, subtotal: 0 })
@@ -26,6 +25,7 @@ export function CartProvider({ children }) {
   const [ready, setReady] = useState(false)
   const [notice, setNotice] = useState('')
   const [successNotice, setSuccessNotice] = useState(null)
+  const [cartPreviewProductId, setCartPreviewProductId] = useState(null)
   const [demo, setDemo] = useState(null)
   const [addingIds, setAddingIds] = useState([])
   const [stockOverrides, setStockOverrides] = useState({})
@@ -36,6 +36,12 @@ export function CartProvider({ children }) {
   const generation = useRef(0)
   const authenticating = useRef(false)
   const addingLockRef = useRef(false)
+
+  const openCartPreview = productId => {
+    setSuccessNotice(null)
+    setCartPreviewProductId(productId)
+  }
+  const closeCartPreview = useCallback(() => setCartPreviewProductId(null), [])
 
   useEffect(() => {
     if (!successNotice) return
@@ -204,7 +210,7 @@ export function CartProvider({ children }) {
     setAddingIds(prev => (prev.includes(knownProduct.id) ? prev : [...prev, knownProduct.id]))
     setNotice('')
     if (optimistic) {
-      setSuccessNotice({ name: knownProduct.name, quantity, token: Symbol('cart.add.accepted') })
+      setSuccessNotice({ productId: knownProduct.id, name: knownProduct.name, quantity, token: Symbol('cart.add.accepted') })
     }
 
     return (async () => {
@@ -245,7 +251,7 @@ export function CartProvider({ children }) {
         setNotice('')
         setRetryableAdd(null)
         if (!optimistic) {
-          setSuccessNotice({ name: knownProduct.name, quantity, token: Symbol('cart.add.success') })
+          setSuccessNotice({ productId: knownProduct.id, name: knownProduct.name, quantity, token: Symbol('cart.add.success') })
         }
         return { success: true, operationId }
       } catch (error) {
@@ -284,7 +290,7 @@ export function CartProvider({ children }) {
   }, [enqueue, apply])
 
   // Creates a NEW add-to-cart operation (performs additive stock preflight and mints a fresh operationId).
-  const addItem = useCallback((product, quantity = 1, onAccepted) => {
+  const addItem = useCallback((product, quantity = 1) => {
     if (authenticating.current) {
       return Promise.resolve({ success: false, message: 'Đang đăng nhập. Vui lòng chờ trong giây lát.' })
     }
@@ -308,13 +314,11 @@ export function CartProvider({ children }) {
       return Promise.resolve({ success: false, message: attempt.message })
     }
 
-    const result = dispatchAddOperation({
+    return dispatchAddOperation({
       knownProduct,
       quantity,
       operationId: attempt.operationId,
     })
-    onAccepted?.()
-    return result
   }, [ready, resolveKnownProduct, dispatchAddOperation])
 
   // Retries an EXISTING unacknowledged add operation using its original operationId,
@@ -403,17 +407,28 @@ export function CartProvider({ children }) {
     const product = productsById.get(item.productId)
     return { ...item, id: item.productId, price: Number(item.unitPrice), image: product?.image || item.image || '' }
   }), [cart.items, productsById])
+  const packs = useMemo(() => cart.packs.map(pack => ({
+    ...pack,
+    items: pack.items.map(item => ({
+      ...item,
+      image: productsById.get(item.productId)?.image || item.image,
+    })),
+  })), [cart.packs, productsById])
 
   const adding = addingIds.length > 0
+  const canRetryAdd = Boolean(retryableAdd && !adding)
   const isAdding = useCallback(productId => addingIds.includes(productId), [addingIds])
 
   return (
     <CartContext.Provider value={{
       items,
-      packs: cart.packs,
+      packs,
       addPack: (id, productIds) => mutate(version => cartApi.addPack(id, productIds, version), 'cart.add-pack'),
       removePack: id => mutate(version => cartApi.removePack(id, version), 'cart.remove-pack', { type: 'remove-pack', id }),
       addItem,
+      cartPreviewProductId,
+      closeCartPreview,
+      canRetryAdd,
       retryLastAdd,
       adding,
       isAdding,
@@ -427,6 +442,7 @@ export function CartProvider({ children }) {
       refresh,
       cartVersion: cart.cartVersion,
       notice,
+      dismissNotice,
       demo,
       selectDemo,
       productState: product => productCartState(componentItems(cart.items, cart.packs), resolveKnownProduct(product)),
@@ -435,18 +451,26 @@ export function CartProvider({ children }) {
       mergeCart: () => mutate(cartApi.merge),
     }}>
       {children}
-      {successNotice && !notice && <div className="cart-notice cart-notice--success" role="status">
-        <CheckCircle2 size={24} aria-hidden="true" />
-        <div className="cart-notice__content"><strong>Đã thêm vào giỏ hàng thành công</strong>
-          <span>{successNotice.name}{successNotice.quantity > 1 ? ` (×${successNotice.quantity})` : ''}</span>
-          <Link to="/cart" onClick={() => setSuccessNotice(null)}>Xem giỏ hàng →</Link></div>
-        <button type="button" aria-label="Đóng thông báo thành công" onClick={() => setSuccessNotice(null)}><X size={18} /></button>
+      {cartPreviewProductId === null && successNotice && !notice && <div className="cart-notice cart-notice--success">
+        <span className="cart-notice__icon"><Check size={16} strokeWidth={2.5} aria-hidden="true" /></span>
+        <div className="cart-notice__content">
+          <div className="cart-notice__message" role="status">
+            <strong>Đã thêm vào giỏ</strong>
+            <span>{successNotice.name}{successNotice.quantity > 1 ? ` (×${successNotice.quantity})` : ''}</span>
+          </div>
+          <button className="cart-notice__view" type="button" aria-haspopup="dialog"
+            onClick={() => openCartPreview(successNotice.productId)}>
+            Xem giỏ <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <button className="cart-notice__close" type="button" aria-label="Đóng thông báo thành công"
+          onClick={() => setSuccessNotice(null)}><X size={17} /></button>
       </div>}
-      {notice && <div role="alert" className="cart-notice">
+      {cartPreviewProductId === null && notice && <div role="alert" className="cart-notice">
         <strong>Không thể cập nhật giỏ hàng</strong>
         <span>{notice}</span>
         <div>
-          {retryableAdd && !adding && (
+          {canRetryAdd && (
             <button type="button" onClick={retryLastAdd}>Thử lại thao tác thêm</button>
           )}
           <button type="button" onClick={refresh}>Tải lại giỏ</button>

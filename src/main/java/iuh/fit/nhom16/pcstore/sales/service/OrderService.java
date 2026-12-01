@@ -86,8 +86,26 @@ public class OrderService {
 
         boolean all = request.selectedProductIds() == null && request.selectedPackIds() == null;
         var selectedPacks = resolveSelectedPacks(cart, request.selectedPackIds(), all);
-        var selectedItems = resolveSelectedCartItems(cart,
-                all ? null : Objects.requireNonNullElse(request.selectedProductIds(), List.of()), selectedPacks);
+        var selectedProducts = resolveSelectedCartProducts(cart,
+                all ? null : Objects.requireNonNullElse(request.selectedProductIds(), List.of()), !selectedPacks.isEmpty(),
+                Objects.requireNonNullElse(request.selectedProductQuantities(), Map.of()));
+        var packQuantities = Objects.requireNonNullElse(request.selectedPackQuantities(), Map.<UUID, Integer>of());
+        if (!packQuantities.isEmpty() && (request.selectedPackIds() == null
+                || !selectedPacks.keySet().containsAll(packQuantities.keySet()))) {
+            throw OrderException.badRequest("INVALID_SELECTED_QUANTITY", "Chỉ được nhập số lượng cho bộ Custom PC đã chọn.");
+        }
+
+        Map<UUID, Integer> cartProductDeductions = new LinkedHashMap<>();
+        selectedProducts.forEach((id, quantity) ->
+                cartProductDeductions.put(id, Math.min(quantity, cart.quantities().get(id))));
+        Map<UUID, Integer> selectedItems = new LinkedHashMap<>(selectedProducts);
+        selectedPacks.forEach((id, parts) -> {
+            Integer quantity = packQuantities.getOrDefault(id, 1);
+            if (quantity == null || quantity < 1 || quantity > 99) {
+                throw OrderException.badRequest("INVALID_SELECTED_QUANTITY", "Số lượng bộ Custom PC phải là số nguyên từ 1 đến 99.");
+            }
+            parts.forEach(productId -> selectedItems.merge(productId, quantity, Integer::sum));
+        });
         List<Line> lines = new ArrayList<>();
         List<Map<String, Object>> itemIssues = new ArrayList<>();
         for (var entry : selectedItems.entrySet().stream()
@@ -151,7 +169,8 @@ public class OrderService {
                 pricing.voucherCode() == null ? null : voucherRule,
                 pricing.discountAmount(),
                 pricing.total(),
-                selectedPacks);
+                selectedPacks,
+                cartProductDeductions);
 
         orders.saveQuote(quote);
         log.info("Order quote created: quoteId={}, customerId={}, items={}, provinceCode={}, districtCode={}, shippingMethod={}, voucher={}, subtotal={}, discount={}, shipping={}, total={}",
@@ -363,8 +382,19 @@ public class OrderService {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public List<Order> list(UUID actor, boolean admin, int page) {
         actors.require(actor, admin ? "ADMIN" : "CUSTOMER");
-        if (page < 0 || page > 100_000) throw new IllegalArgumentException("Trang không hợp lệ.");
+        requireOrderPage(page);
         return orders.list(admin ? null : actor, page).stream().map(id -> orders.get(id, false)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderSummaryPage listCustomerSummaries(UUID actor, int page) {
+        actors.require(actor, "CUSTOMER");
+        requireOrderPage(page);
+        return orders.listCustomerSummaries(actor, page);
+    }
+
+    private static void requireOrderPage(int page) {
+        if (page < 0 || page > 100_000) throw new IllegalArgumentException("Trang không hợp lệ.");
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -515,24 +545,28 @@ public class OrderService {
     }
 
     private Map<UUID, Integer> verifyQuotedCartSelection(CartSession cart, Quote quote) {
-        Map<UUID, Integer> singles = new LinkedHashMap<>();
-        quote.items().forEach(line -> singles.put(line.productId(), line.quantity()));
         for (var entry : quote.selectedPacks().entrySet()) {
             if (!entry.getValue().equals(cart.packs().get(entry.getKey()))) {
                 throw OrderException.conflict("CART_SELECTION_CHANGED",
                         "Bộ Custom PC đã thay đổi hoặc bị xóa. Vui lòng xác nhận lại đơn hàng.",
                         Map.of("reconfirmationRequired", true));
             }
-            entry.getValue().forEach(id -> singles.merge(id, -1, Integer::sum));
+        }
+        var deductions = quote.cartProductDeductions();
+        if (deductions == null) {
+            Map<UUID, Integer> legacyDeductions = new LinkedHashMap<>();
+            quote.items().forEach(line -> legacyDeductions.put(line.productId(), line.quantity()));
+            quote.selectedPacks().values().forEach(parts -> parts.forEach(id -> legacyDeductions.merge(id, -1, Integer::sum)));
+            deductions = legacyDeductions;
         }
         for (var line : quote.items()) {
-            if (cart.quantities().getOrDefault(line.productId(), 0) < singles.get(line.productId())) {
+            if (cart.quantities().getOrDefault(line.productId(), 0) < deductions.getOrDefault(line.productId(), 0)) {
                 throw OrderException.conflict("CART_SELECTION_CHANGED",
                         "Sản phẩm \"" + line.name() + "\" trong giỏ đã thay đổi. Vui lòng xác nhận lại đơn hàng.",
                         Map.of("reconfirmationRequired", true, "productId", line.productId()));
             }
         }
-        return singles;
+        return deductions;
     }
 
     private void deductOrderedItemsFromCart(CartSession cart, Map<UUID, Integer> singles, Set<UUID> packIds) {
@@ -560,16 +594,21 @@ public class OrderService {
         return selected;
     }
 
-    private Map<UUID, Integer> resolveSelectedCartItems(CartSession cart, List<UUID> selectedProductIds,
-                                                        Map<UUID, List<UUID>> selectedPacks) {
+    private Map<UUID, Integer> resolveSelectedCartProducts(CartSession cart, List<UUID> selectedProductIds,
+                                                           boolean hasSelectedPacks,
+                                                           Map<UUID, Integer> selectedProductQuantities) {
         if (cart.quantities().isEmpty() && cart.packs().isEmpty()) {
             throw OrderException.conflict("EMPTY_CART", "Giỏ hàng của bạn đang trống, không thể đặt hàng.");
         }
         if (cart.quantities().size() > 100) {
             throw OrderException.conflict("INVALID_CART", "Giỏ hàng chỉ hỗ trợ tối đa 100 sản phẩm.");
         }
-        if (selectedProductIds != null && selectedProductIds.isEmpty() && selectedPacks.isEmpty()) {
+        if (selectedProductIds != null && selectedProductIds.isEmpty() && !hasSelectedPacks) {
             throw OrderException.badRequest("NO_ITEMS_SELECTED", "Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng để đặt mua.");
+        }
+        if (!selectedProductQuantities.isEmpty()
+                && (selectedProductIds == null || !new HashSet<>(selectedProductIds).containsAll(selectedProductQuantities.keySet()))) {
+            throw OrderException.badRequest("INVALID_SELECTED_QUANTITY", "Chỉ được nhập số lượng cho sản phẩm đã chọn.");
         }
         Map<UUID, Integer> selected = selectedProductIds == null
                 ? new LinkedHashMap<>(cart.quantities()) : new LinkedHashMap<>();
@@ -580,13 +619,16 @@ public class OrderService {
             if (selected.containsKey(productId)) {
                 throw OrderException.badRequest("DUPLICATE_SELECTED_ITEM", "Danh sách sản phẩm chọn mua bị trùng lặp.");
             }
-            Integer quantity = cart.quantities().get(productId);
-            if (quantity == null) {
+            Integer cartQuantity = cart.quantities().get(productId);
+            if (cartQuantity == null) {
                 throw OrderException.conflict("CART_ITEM_NOT_IN_CART", "Sản phẩm được chọn không nằm trong giỏ hàng của bạn.");
+            }
+            Integer quantity = selectedProductQuantities.getOrDefault(productId, cartQuantity);
+            if (quantity == null || quantity < 1 || quantity > 99) {
+                throw OrderException.badRequest("INVALID_SELECTED_QUANTITY", "Số lượng mua phải là số nguyên từ 1 đến 99.");
             }
             selected.put(productId, quantity);
         }
-        selectedPacks.values().forEach(ids -> ids.forEach(id -> selected.merge(id, 1, Integer::sum)));
         return selected;
     }
 

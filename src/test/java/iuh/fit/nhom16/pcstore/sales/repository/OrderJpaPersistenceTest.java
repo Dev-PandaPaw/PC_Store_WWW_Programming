@@ -8,11 +8,15 @@ import iuh.fit.nhom16.pcstore.catalog.domain.ProductSpec;
 import iuh.fit.nhom16.pcstore.identity.domain.User;
 import iuh.fit.nhom16.pcstore.identity.infrastructure.UserRepository;
 import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.*;
+import iuh.fit.nhom16.pcstore.sales.dto.VoucherAdminDtos.CreateRequest;
+import iuh.fit.nhom16.pcstore.sales.dto.VoucherAdminDtos.Settings;
+import iuh.fit.nhom16.pcstore.sales.dto.VoucherAdminDtos.UpdateRequest;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
 import iuh.fit.nhom16.pcstore.sales.model.OrderStatus;
 import iuh.fit.nhom16.pcstore.sales.repository.CheckoutEntities.*;
 import iuh.fit.nhom16.pcstore.sales.security.OrderActorResolver;
 import iuh.fit.nhom16.pcstore.sales.service.OrderService;
+import iuh.fit.nhom16.pcstore.sales.service.VoucherAdminService;
 import iuh.fit.nhom16.pcstore.cart.security.CartOwnerResolver;
 import jakarta.persistence.Entity;
 import org.hibernate.Session;
@@ -30,6 +34,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.function.Function;
@@ -78,6 +83,47 @@ class OrderJpaPersistenceTest {
     }
 
     OrderRepository repository(Session session) { return new OrderRepository(session, CLOCK); }
+
+    @Test
+    void customerSummariesUseOneQueryPerPageAndExcludeOtherCustomers() {
+        UUID product = product(100);
+        UUID customer = voucherActor("CUSTOMER");
+        UUID otherCustomer = voucherActor("CUSTOMER");
+        List<UUID> ids = new java.util.ArrayList<>();
+        tx(session -> {
+            for (int index = 0; index <= 21; index++) {
+                Clock orderClock = Clock.fixed(NOW.plusSeconds(index), ZoneOffset.UTC);
+                OrderRepository repo = new OrderRepository(session, orderClock);
+                Quote quote = quote(product, index == 21 ? otherCustomer : customer, null, null, BigDecimal.ZERO);
+                UUID id = UUID.randomUUID();
+                repo.saveQuote(quote);
+                repo.reserve(product, 2);
+                repo.create(id, quote, PaymentMethod.COD, OrderStatus.PENDING_CONFIRMATION,
+                        "customer@example.test", NOW.plusSeconds(3600));
+                if (index < 21) ids.add(id);
+            }
+            return null;
+        });
+
+        var statistics = factory.getStatistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long initialQueries = statistics.getPrepareStatementCount();
+            OrderSummaryPage first = tx(session -> repository(session).listCustomerSummaries(customer, 0));
+            assertEquals(1, statistics.getPrepareStatementCount() - initialQueries);
+            assertTrue(first.hasNext());
+            assertEquals(ids.reversed().subList(0, 20), first.items().stream().map(OrderSummary::id).toList());
+            assertEquals(OrderStatus.PENDING_CONFIRMATION, first.items().getFirst().status());
+            assertEquals(0, new BigDecimal("2050000").compareTo(first.items().getFirst().total()));
+
+            OrderSummaryPage second = tx(session -> repository(session).listCustomerSummaries(customer, 1));
+            assertEquals(List.of(ids.getFirst()), second.items().stream().map(OrderSummary::id).toList());
+            assertFalse(second.hasNext());
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
+    }
 
     UUID product(int stock) {
         return tx(session -> {
@@ -203,6 +249,87 @@ class OrderJpaPersistenceTest {
     }
 
     @Test
+    void adminCreatesSearchesAndDisablesPercentVoucherWithoutChangingOrderSnapshot() {
+        UUID admin = voucherActor("ADMIN");
+        UUID customer = voucherActor("CUSTOMER");
+        UUID product = product(10);
+        Settings settings = new Settings("Giảm cho bộ PC", BigDecimal.TEN, new BigDecimal("1500000"),
+                new BigDecimal("100000"), 2, 1, true, NOW.minusSeconds(1), NOW.plusSeconds(600));
+        var request = new CreateRequest("  test-pc_10 ", settings);
+        OrderException forbidden = assertThrows(OrderException.class, () -> tx(session ->
+                voucherAdmin(session).create(customer, request)));
+        assertEquals("ROLE_REQUIRED", forbidden.code());
+        var voucher = tx(session -> voucherAdmin(session).create(admin, request));
+        assertEquals("TEST-PC_10", voucher.code());
+        assertEquals("PERCENT", voucher.discountType());
+        assertEquals(BigDecimal.ZERO, voucher.toRuleSnapshot().calculateDiscount(new BigDecimal("1499999")));
+        assertEquals(new BigDecimal("100000"), voucher.toRuleSnapshot().calculateDiscount(new BigDecimal("2000000")));
+
+        String code = voucher.code();
+        OrderException duplicate = assertThrows(OrderException.class, () -> tx(session ->
+                voucherAdmin(session).create(admin, new CreateRequest(code, settings))));
+        assertEquals("VOUCHER_CODE_EXISTS", duplicate.code());
+        tx(session -> {
+            OrderRepository repo = repository(session);
+            var matches = voucherAdmin(session).list(admin, "TEST-PC_10", 0);
+            assertEquals(List.of(code), matches.items().stream().map(OrderRepository.Voucher::code).toList());
+            assertFalse(matches.hasNext());
+            assertTrue(repo.activeVouchers(NOW).stream().anyMatch(v -> code.equals(v.code())));
+            return null;
+        });
+
+        Quote firstQuote = quote(product, UUID.randomUUID(), code, voucher.toRuleSnapshot(), new BigDecimal("100000"));
+        Quote secondQuote = quote(product, UUID.randomUUID(), code, voucher.toRuleSnapshot(), new BigDecimal("100000"));
+        UUID firstId = create(firstQuote);
+        UUID secondId = create(secondQuote);
+        var afterUsage = tx(session -> {
+            OrderRepository repo = repository(session);
+            repo.consumeVoucher(code, voucher.version(), firstId, firstQuote.customerId(), firstQuote.discountAmount());
+            repo.consumeVoucher(code, repo.lockVoucher(code).orElseThrow().version(), secondId,
+                    secondQuote.customerId(), secondQuote.discountAmount());
+            return repo.findVoucher(code).orElseThrow();
+        });
+
+        Settings edited = new Settings("Đã tắt", new BigDecimal("5"), BigDecimal.ZERO,
+                null, 2, 1, false, settings.startsAt(), settings.expiresAt());
+        Settings belowUsage = new Settings("Giảm lượt", BigDecimal.TEN, BigDecimal.ZERO,
+                null, 1, 1, true, settings.startsAt(), settings.expiresAt());
+        OrderException stale = assertThrows(OrderException.class, () -> tx(session ->
+                voucherAdmin(session).update(admin, code, new UpdateRequest(voucher.version(), edited))));
+        assertEquals("VOUCHER_VERSION_CONFLICT", stale.code());
+        OrderException tooFew = assertThrows(OrderException.class, () -> tx(session ->
+                voucherAdmin(session).update(admin, code, new UpdateRequest(afterUsage.version(), belowUsage))));
+        assertEquals("VOUCHER_LIMIT_BELOW_USAGE", tooFew.code());
+
+        tx(session -> {
+            OrderRepository repo = repository(session);
+            var updated = voucherAdmin(session)
+                    .update(admin, code, new UpdateRequest(afterUsage.version(), edited));
+            assertFalse(updated.active());
+            assertEquals(2, updated.usedCount());
+            repo.releaseVoucher(secondId);
+            assertTrue(repo.activeVouchers(NOW).stream().noneMatch(v -> code.equals(v.code())));
+            Order first = repo.get(firstId, false);
+            assertEquals(0, first.discountAmount().compareTo(new BigDecimal("100000")));
+            assertEquals(0, first.voucherRule().discountValue().compareTo(BigDecimal.TEN));
+            return null;
+        });
+    }
+
+    private UUID voucherActor(String role) {
+        return tx(session -> {
+            User user = new User(UUID.randomUUID() + "@example.test", "hash", role, "+84912345678");
+            user.setRoles(Set.of("ROLE_" + role));
+            session.persist(user);
+            return user.getId();
+        });
+    }
+
+    private VoucherAdminService voucherAdmin(Session session) {
+        return new VoucherAdminService(repository(session), new OrderActorResolver(mock(CartOwnerResolver.class), session));
+    }
+
+    @Test
     void failureAfterFlushRollsBackStockQuoteOrderAndReceipt() {
         UUID product = product(10); Quote quote = quote(product); UUID id = UUID.randomUUID();
         tx(session -> { repository(session).saveQuote(quote); return null; });
@@ -292,9 +419,10 @@ class OrderJpaPersistenceTest {
 
         Quote quote = tx(session -> service(session).quote(customer, new QuoteRequest(1,
                 new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "123 Nguyễn Huệ", "Quận 1"),
-                List.of(), ShippingMethod.EXPRESS, null, PaymentMethod.COD, List.of(pack))));
+                List.of(), ShippingMethod.EXPRESS, null, PaymentMethod.COD, List.of(pack), Map.of(), Map.of(pack, 2))));
         assertEquals(Map.of(pack, List.of(ram, monitor)), quote.selectedPacks());
         assertEquals(2, quote.items().size());
+        assertTrue(quote.items().stream().allMatch(line -> line.quantity() == 2));
         var request = new PlaceRequest(quote.id(), PaymentMethod.COD);
         var placed = tx(session -> service(session).place(customer, "custom-pc-checkout", request));
         assertEquals(2, placed.items().size());
@@ -303,8 +431,43 @@ class OrderJpaPersistenceTest {
             var remaining = carts(session).read(customer);
             assertEquals(Map.of(ram, 2), remaining.quantities());
             assertEquals(Map.of(otherPack, List.of(ram, monitor)), remaining.packs());
-            assertEquals(1, session.find(Product.class, ram).getReservedQuantity());
-            assertEquals(1, session.find(Product.class, monitor).getReservedQuantity());
+            assertEquals(2, session.find(Product.class, ram).getReservedQuantity());
+            assertEquals(2, session.find(Product.class, monitor).getReservedQuantity());
+            return null;
+        });
+    }
+
+    @Test
+    void increasingQuantityInCheckoutDeductsOnlyOriginalCartQuantity() {
+        UUID product = product(10);
+        UUID customer = tx(session -> {
+            User user = new User(UUID.randomUUID() + "@example.test", "hash", "Customer", "+84912345678");
+            session.persist(user);
+            CartEntity cart = new CartEntity(UUID.randomUUID(), user.getId());
+            cart.setVersion(3);
+            cart.syncItems(Map.of(product, 1));
+            session.persist(cart);
+            return user.getId();
+        });
+        Quote quote = tx(session -> service(session).quote(customer, new QuoteRequest(3,
+                new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "123 Nguyễn Huệ", "Quận 1"),
+                List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD, List.of(), Map.of(product, 3))));
+        assertEquals(3, quote.items().getFirst().quantity());
+        assertEquals(Map.of(product, 1), tx(session -> carts(session).read(customer).quantities()));
+
+        tx(session -> {
+            var cart = carts(session).lock(customer);
+            cart.quantities().put(product, 2);
+            cart.incrementVersion();
+            carts(session).save(cart);
+            return null;
+        });
+        Order order = tx(session -> service(session).place(customer, "checkout-increased-quantity",
+                new PlaceRequest(quote.id(), PaymentMethod.COD)));
+        assertEquals(3, order.items().getFirst().quantity());
+        tx(session -> {
+            assertEquals(Map.of(product, 1), carts(session).read(customer).quantities());
+            assertEquals(3, session.find(Product.class, product).getReservedQuantity());
             return null;
         });
     }
@@ -316,18 +479,19 @@ class OrderJpaPersistenceTest {
             User user = new User(UUID.randomUUID() + "@example.test", "hash", "Customer", "+84912345678");
             session.persist(user);
             CartEntity cart = new CartEntity(UUID.randomUUID(), user.getId());
-            cart.setVersion(3); cart.syncItems(Map.of(product, 2, unselected, 1));
+            cart.setVersion(3); cart.syncItems(Map.of(product, 3, unselected, 1));
             session.persist(cart);
             return user.getId();
         });
         Quote preview = tx(session -> service(session).quote(customer, new QuoteRequest(3,
                 new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "123 Nguyễn Huệ", "Quận 1"),
-                List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD)));
+                List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD, List.of(), Map.of(product, 2))));
+        assertEquals(2, preview.items().getFirst().quantity());
         // Another tab adds one more unit after the quote. Checkout must preserve that extra unit.
         tx(session -> {
             CartEntity cart = session.createQuery("select c from CartEntity c where c.userId = :id", CartEntity.class)
                     .setParameter("id", customer).getSingleResult();
-            cart.syncItems(Map.of(product, 3, unselected, 1)); cart.setVersion(4);
+            cart.syncItems(Map.of(product, 4, unselected, 1)); cart.setVersion(4);
             return null;
         });
         PlaceRequest request = new PlaceRequest(preview.id(), PaymentMethod.COD);
@@ -338,8 +502,7 @@ class OrderJpaPersistenceTest {
             CartEntity cart = session.createQuery("select c from CartEntity c where c.userId = :id", CartEntity.class)
                     .setParameter("id", customer).getSingleResult();
             assertEquals(5, cart.getVersion());
-            assertEquals(2, cart.getItems().size());
-            assertTrue(cart.getItems().stream().allMatch(item -> item.getQuantity() == 1));
+            assertEquals(Map.of(product, 2, unselected, 1), carts(session).lock(customer).quantities());
             assertEquals(2, session.find(Product.class, product).getReservedQuantity());
             assertEquals(0, session.find(Product.class, unselected).getReservedQuantity());
             assertEquals(1, repository(session).list(customer, 0).size());

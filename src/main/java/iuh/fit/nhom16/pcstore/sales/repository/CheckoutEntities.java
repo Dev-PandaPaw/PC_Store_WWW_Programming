@@ -92,8 +92,10 @@ public final class CheckoutEntities {
     public static class QuoteEntity extends Snapshot {
         private static final ObjectMapper JSON = new ObjectMapper();
         private static final TypeReference<Map<UUID, List<UUID>>> PACKS_TYPE = new TypeReference<>() {};
+        private static final TypeReference<Map<UUID, Integer>> DEDUCTIONS_TYPE = new TypeReference<>() {};
         @Column(name = "cart_version") long cartVersion;
         @Column(name = "custom_pc_packs", columnDefinition = "text", nullable = false) String customPcPacks = "{}";
+        @Column(name = "cart_product_deductions", columnDefinition = "text") String cartProductDeductions;
         boolean consumed;
         @ElementCollection
         @CollectionTable(name = "sales_quote_items", joinColumns = @JoinColumn(name = "quote_id"))
@@ -102,13 +104,16 @@ public final class CheckoutEntities {
         QuoteEntity(Quote quote) {
             id = quote.id(); copy(quote); cartVersion = quote.cartVersion();
             customPcPacks = JSON.writeValueAsString(quote.selectedPacks());
+            cartProductDeductions = quote.cartProductDeductions() == null
+                    ? null : JSON.writeValueAsString(quote.cartProductDeductions());
             quote.items().forEach(line -> items.add(new Item(line)));
         }
         Quote view() {
             return new Quote(id, customerId, cartVersion, recipient, phone, address, provinceCode, districtCode,
                     wardCode, shippingMethod, paymentMethod, expiresAt, items.stream().map(Item::view).toList(),
                     subtotal, shippingFee, taxAmount, voucherCode, voucherRule(), discountAmount, total,
-                    JSON.readValue(customPcPacks, PACKS_TYPE));
+                    JSON.readValue(customPcPacks, PACKS_TYPE),
+                    cartProductDeductions == null ? null : JSON.readValue(cartProductDeductions, DEDUCTIONS_TYPE));
         }
     }
 

@@ -69,6 +69,12 @@ public class OrderController {
         return service.list(actors.resolve(auth, request.getSession()), false, page);
     }
 
+    @GetMapping("/summaries")
+    public OrderSummaryPage summaries(Authentication auth, HttpServletRequest request,
+                                      @RequestParam(defaultValue = "0") int page) {
+        return service.listCustomerSummaries(actors.resolve(auth, request.getSession()), page);
+    }
+
     @GetMapping("/{id}")
     public Order get(Authentication auth, HttpServletRequest request, @PathVariable UUID id) {
         return service.get(actors.resolve(auth, request.getSession()), id, false);

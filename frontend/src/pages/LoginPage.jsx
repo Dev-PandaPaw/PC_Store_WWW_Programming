@@ -16,12 +16,13 @@ export default function LoginPage() {
   const location = useLocation()
 
   const requestedPage = location.state?.from
+  const checkoutSelection = location.state?.checkoutSelection
 
   React.useEffect(() => {
     if (user && !loading) {
-      navigate(loginDestination(requestedPage, user), { replace: true })
+      navigate(loginDestination(requestedPage, user), { replace: true, state: checkoutSelection })
     }
-  }, [user, loading, navigate, requestedPage])
+  }, [user, loading, navigate, requestedPage, checkoutSelection])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -30,7 +31,7 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       const account = await login(username.trim(), password)
-      navigate(loginDestination(requestedPage, account), { replace: true })
+      navigate(loginDestination(requestedPage, account), { replace: true, state: checkoutSelection })
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data?.detail || 'Email hoặc mật khẩu không chính xác.'
       setError(msg)

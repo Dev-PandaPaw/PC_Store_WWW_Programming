@@ -162,6 +162,23 @@ class OrderServiceTest {
     }
 
     @Test
+    void rejectsQuantityOverridesForUnselectedItemsOrAboveAvailableStock() {
+        UUID other = UUID.randomUUID();
+        when(carts.lock(actor)).thenReturn(new CartSession(UUID.randomUUID(), 3, Map.of(product, 2, other, 1)));
+        OrderException unselected = assertThrows(OrderException.class, () -> service.quote(actor,
+                new QuoteRequest(3, validShipping(), List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD,
+                        List.of(), Map.of(other, 1))));
+        assertEquals("INVALID_SELECTED_QUANTITY", unselected.code());
+
+        when(orders.lockProduct(product, 3)).thenReturn(new OrderRepository.Stock(line, 2, "ACTIVE", 1L));
+        OrderException exceedsStock = assertThrows(OrderException.class, () -> service.quote(actor,
+                new QuoteRequest(3, validShipping(), List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD,
+                        List.of(), Map.of(product, 3))));
+        assertEquals("INSUFFICIENT_STOCK", exceedsStock.code());
+        verify(orders, never()).saveQuote(any());
+    }
+
+    @Test
     void priceChangeBetweenQuoteAndPlacementRequiresReconfirmationWithRecalculatedTotal() {
         // Catalog price changed from 1,000,000 to 1,200,000 before user confirmed placement
         when(orders.lockProduct(product, 2)).thenReturn(
@@ -338,6 +355,23 @@ class OrderServiceTest {
         verify(orders).reserve(product, -2);
         verify(orders).releaseVoucher(id);
         verify(orders).state(any(), eq(OrderStatus.CANCELLED), eq("RELEASED"));
+    }
+
+    @Test
+    void customerCannotCancelAfterConfirmationOrAfterPayment() {
+        TransitionRequest cancel = new TransitionRequest(4, OrderStatus.CANCELLED, "Khách hàng hủy đơn");
+        for (OrderStatus status : List.of(OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.SHIPPING)) {
+            when(orders.get(id, true)).thenReturn(order(status, PaymentMethod.COD, "UNPAID", "HELD", now.plusSeconds(60)));
+            OrderException rejected = assertThrows(OrderException.class, () -> service.transition(actor, id, false, cancel));
+            assertEquals("INVALID_ORDER_STATE", rejected.code());
+        }
+
+        when(orders.get(id, true)).thenReturn(order(
+                OrderStatus.PENDING_CONFIRMATION, PaymentMethod.VNPAY, "PAID", "HELD", now.plusSeconds(60)));
+        OrderException paid = assertThrows(OrderException.class, () -> service.transition(actor, id, false, cancel));
+        assertEquals("PAID_ORDER_CANNOT_CANCEL", paid.code());
+        verify(orders, never()).state(any(), any(), anyString());
+        verify(orders, never()).releaseVoucher(any());
     }
 
     @Test

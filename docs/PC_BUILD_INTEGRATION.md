@@ -1,5 +1,7 @@
 # Task 7 — Build PC và xác nhận thay đổi giỏ
 
+> Tài liệu lưu trữ. Luồng tư vấn cấu hình từ giỏ đã được gỡ khỏi ứng dụng. Các bước dưới đây mô tả phiên bản trước.
+
 Màn hình mới: `http://localhost:5173/build-pc`. Trong giỏ hàng có liên kết
 **Hoàn thiện cấu hình từ giỏ hàng**. Trang tư vấn AI cũ vẫn ở `/advisory`.
 

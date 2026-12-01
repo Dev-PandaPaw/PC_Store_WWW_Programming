@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowRight, Banknote, Check, CheckCircle2, CreditCard,
+  ArrowLeft, ArrowRight, Banknote, Check, CheckCircle2, ChevronDown, CreditCard,
   MapPin, Package, ShieldCheck, ShoppingBag, Tag, Truck, UserRound, AlertTriangle,
 } from 'lucide-react'
 import { useCart } from '../contexts/cartContextStore'
@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/authContextStore'
 import { cartRows, checkoutSelection, hasUnavailableSelection } from '../utils/cartPacks'
 import CartDemoPanel from '../components/CartDemoPanel'
 import CartPackDetails from '../components/CartPackDetails'
+import CartQuantity from '../components/CartQuantity'
 import OrderReference from '../components/OrderReference'
 import AddressSelect from '../components/AddressSelect'
 import provinces from '../data/vietnamDistricts.json'
@@ -20,6 +21,7 @@ import {
   SELECTED_CART_STORAGE_KEY,
   administrativeAddressError,
   calculateSelectedPreview,
+  checkoutPurchaseRows,
   checkoutReviewRows,
   invalidatesQuote,
   isReconfirmationError,
@@ -38,31 +40,31 @@ const fields = [
   ['addressLine', 'Địa chỉ nhận hàng', 'Số nhà, tên đường, tòa nhà…', 255, 'street-address'],
 ]
 
+const voucherPercentage = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+
 const DEFAULT_SHIPPING_OPTIONS = [
   { method: 'EXPRESS', label: 'Vận chuyển nhanh', description: 'Giao hàng tiêu chuẩn toàn quốc (2–4 ngày)', fee: 50000, available: true },
   { method: 'INSTANT', label: 'Ship hỏa tốc 2h', description: 'Áp dụng nội thành TP.HCM & Hà Nội', fee: 80000, available: false, unavailableReason: 'Chọn TP. Hồ Chí Minh hoặc Hà Nội để dùng Ship hỏa tốc.' },
   { method: 'STORE_PICKUP', label: 'Nhận tại cửa hàng', description: 'Giữ hàng và nhận trực tiếp tại showroom PixelCore', fee: 0, available: true },
 ]
 
-function readInitialSelectedIds(locationState, items) {
+function readInitialSelectedIds(locationState) {
   const fromCart = locationState?.selectedCartIds ?? locationState?.selectedProductIds
-  if (Array.isArray(fromCart) && fromCart.length > 0) {
-    return fromCart
-  }
+  if (Array.isArray(fromCart)) return fromCart
   try {
     const raw = sessionStorage.getItem(SELECTED_CART_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      if (Array.isArray(parsed)) return parsed
     }
   } catch { /* ignore */ }
-  return items.filter(item => item.availableQuantity !== 0).map(item => item.id)
+  return []
 }
 
 function CheckoutSteps({ step }) {
   return (
     <ol className="checkout-steps" aria-label="Tiến trình đặt hàng">
-      {['Chọn món & giao hàng', 'Kiểm tra & xác nhận', 'Hoàn tất'].map((label, index) => (
+      {['Thông tin đặt hàng', 'Kiểm tra & xác nhận', 'Hoàn tất'].map((label, index) => (
         <li
           key={label}
           className={index < step ? 'is-complete' : index === step ? 'is-current' : ''}
@@ -76,6 +78,141 @@ function CheckoutSteps({ step }) {
   )
 }
 
+function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, onQuantityChange, onQuantityValidityChange }) {
+  const { selectedItems, selectedQuantity, selectedSubtotal } = selection
+
+  return (
+    <section className="checkout-panel checkout-products" aria-labelledby="checkout-products-title">
+      <div className="checkout-section-title">
+        <span><ShoppingBag size={21} aria-hidden="true" /></span>
+        <h2 id="checkout-products-title">Sản phẩm chọn mua</h2>
+      </div>
+      <p className="checkout-products__note">Chỉnh số lượng tại đây. Phần chưa mua vẫn được giữ trong giỏ.</p>
+      {loading && <p className="checkout-status" role="status">Đang tải sản phẩm đã chọn…</p>}
+      <ul className="checkout-selection-list">
+        {selectedItems.map(item => {
+          const unavailable = item.purchasable === false || item.availableQuantity === 0
+          const exceedsLimit = item.quantity > item.purchaseLimit
+          return (
+            <li key={item.id} className="checkout-select-item">
+              {item.image ? (
+                <img src={item.image} alt="" width="56" height="56" loading="lazy" />
+              ) : (
+                <span className="checkout-item__placeholder"><Package size={20} aria-hidden="true" /></span>
+              )}
+              <div className="checkout-select-item__info">
+                <strong>{item.name}</strong>
+                <span>{item.packId ? `${item.items.length} linh kiện mỗi bộ` : `Đơn giá: ${formatVND(item.price)}`}</span>
+                <div className="checkout-select-item__purchase">
+                  <div className="checkout-purchase-quantity">
+                    <CartQuantity
+                      id={item.id}
+                      name={item.name}
+                      quantity={item.quantity}
+                      availableQuantity={item.purchaseLimit}
+                      disabled={disabled || unavailable || item.purchaseLimit === 0}
+                      onUpdate={onQuantityChange}
+                      onValidityChange={onQuantityValidityChange}
+                    />
+                  </div>
+                  <strong className="checkout-select-item__total">{formatVND(item.price * item.quantity)}</strong>
+                </div>
+                {(unavailable || exceedsLimit) && (
+                  <small className="checkout-purchase-warning" role="status">
+                    {unavailable || item.purchaseLimit === 0
+                      ? 'Mặt hàng hiện không khả dụng với lựa chọn này.'
+                      : `Có thể mua tối đa ${item.purchaseLimit} ${item.packId ? 'bộ' : 'sản phẩm'}.`}
+                  </small>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {hasInvalidQuantity && (
+        <p className="checkout-purchase-warning" role="status">
+          Vui lòng chỉnh số lượng hoặc quay lại giỏ hàng để cập nhật các mặt hàng không khả dụng.
+        </p>
+      )}
+      <div className="checkout-products__subtotal" aria-live="polite">
+        <div><span>Tạm tính</span><small>{selectedQuantity} sản phẩm</small></div>
+        <strong>{formatVND(selectedSubtotal)}</strong>
+      </div>
+    </section>
+  )
+}
+
+function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }) {
+  const disclosure = useRef(null)
+  const input = useRef(null)
+
+  useEffect(() => {
+    if (!error || busy || !disclosure.current) return
+    disclosure.current.open = true
+    input.current?.focus()
+  }, [error, busy])
+
+  return (
+    <details className="checkout-voucher" ref={disclosure}>
+      <summary>
+        <Tag size={18} aria-hidden="true" /> <span>Mã giảm giá</span>
+        {code && <span className="checkout-voucher__code">{code}</span>}
+        <ChevronDown className="checkout-voucher__chevron" size={19} aria-hidden="true" />
+      </summary>
+      <div className="checkout-voucher__body">
+        <div className="checkout-voucher-box">
+          <input
+            ref={input}
+            type="text"
+            maxLength={50}
+            placeholder="Nhập mã giảm giá"
+            aria-label="Mã giảm giá"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'checkout-voucher-error' : 'checkout-voucher-help'}
+            value={code}
+            disabled={busy}
+            onChange={event => onCodeChange(event.target.value.toUpperCase())}
+          />
+          {code && (
+            <button type="button" className="checkout-voucher-clear" disabled={busy} onClick={() => onCodeChange('')}>
+              Bỏ mã
+            </button>
+          )}
+        </div>
+        {error
+          ? <p id="checkout-voucher-error" className="checkout-voucher-error" role="alert">{error}</p>
+          : <p id="checkout-voucher-help" className="checkout-voucher-help">Mức giảm được xác nhận ở bước tính tổng tiền.</p>}
+        {vouchers.length > 0 && (
+          <div className="checkout-voucher-chips">
+            {vouchers.map(voucher => {
+              const eligible = subtotal >= Number(voucher.minOrderSubtotal)
+              const selected = code === voucher.code
+              const discount = voucher.discountType === 'PERCENT'
+                ? `Giảm ${voucherPercentage.format(voucher.discountValue)}%`
+                : `Giảm ${formatVND(voucher.discountValue)}`
+              return (
+                <button
+                  type="button"
+                  key={voucher.code}
+                  disabled={busy || !eligible}
+                  aria-pressed={selected}
+                  className={`checkout-voucher-chip${selected ? ' is-active' : ''}`}
+                  onClick={() => onCodeChange(selected ? '' : voucher.code)}
+                  title={voucher.description}
+                >
+                  <strong>{voucher.code}</strong> · {discount}
+                  {voucher.discountType === 'PERCENT' && voucher.maxDiscountAmount != null && `, tối đa ${formatVND(voucher.maxDiscountAmount)}`}
+                  {Number(voucher.minOrderSubtotal) > 0 && <span>Đơn từ {formatVND(voucher.minOrderSubtotal)}</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </details>
+  )
+}
+
 export default function CheckoutPage() {
   const { cartVersion, demo, ready, syncing, refresh, items: singles, packs } = useCart()
   const items = useMemo(() => cartRows(singles, packs), [singles, packs])
@@ -84,11 +221,14 @@ export default function CheckoutPage() {
   const location = useLocation()
   const customerIdentity = demo?.userId || user?.id || ''
 
-  const [selectedIds, setSelectedIds] = useState(() => readInitialSelectedIds(location.state, items))
+  const selectedIds = useMemo(() => readInitialSelectedIds(location.state), [location.state])
+  const [purchaseQuantities, setPurchaseQuantities] = useState(() => location.state?.selectedCartQuantities ?? {})
+  const [invalidQuantityDrafts, setInvalidQuantityDrafts] = useState(() => new Set())
   const [shipping, setShipping] = useState(() => shippingFromCustomer(user))
   const [shippingMethod, setShippingMethod] = useState('EXPRESS')
   const [shippingOptions, setShippingOptions] = useState(DEFAULT_SHIPPING_OPTIONS)
   const [voucherCode, setVoucherCode] = useState('')
+  const [voucherError, setVoucherError] = useState('')
   const [availableVouchers, setAvailableVouchers] = useState([])
   const [paymentMethod, setPaymentMethod] = useState('COD')
   const [quote, setQuote] = useState(null)
@@ -104,7 +244,6 @@ export default function CheckoutPage() {
   const edited = useRef(new Set())
   const identityRevision = useRef(0)
   const heading = useRef(null)
-  const initializedSelection = useRef(false)
   const timedOutKeys = useRef(new Set())
 
   const province = selectedAddress(provinces, shipping.province)
@@ -113,26 +252,13 @@ export default function CheckoutPage() {
   const wards = selectedDistrict ? (wardsByDistrict[selectedDistrict.code] || []) : []
   const selectedWard = wards.length ? selectedAddress(wards, shipping.ward) : undefined
 
-  useEffect(() => {
-    if (!ready) return
-    const validIds = new Set(items.map(item => item.id))
-    setSelectedIds(prev => {
-      if (!initializedSelection.current && (!prev || prev.length === 0)) {
-        initializedSelection.current = true
-        return readInitialSelectedIds(location.state, items).filter(id => validIds.has(id))
-      }
-      initializedSelection.current = true
-      return prev.filter(id => validIds.has(id))
-    })
-  }, [ready, items, location.state])
-
   const handleError = useCallback(err => {
     if (err?.response?.status === 401) {
-      navigate('/login', { replace: true, state: { from: '/checkout' } })
+      navigate('/login', { replace: true, state: { from: '/checkout', checkoutSelection: location.state } })
     } else {
       setError(orderError(err))
     }
-  }, [navigate])
+  }, [navigate, location.state])
 
   useEffect(() => {
     let active = true
@@ -140,6 +266,9 @@ export default function CheckoutPage() {
     setQuote(null)
     setCreated(null)
     setError('')
+    setVoucherCode('')
+    setVoucherError('')
+    setAvailableVouchers([])
     setReconfirmNotice('')
     setShipping(shippingFromCustomer(user))
     if (authLoading || (!user && !demo?.userId)) return
@@ -187,17 +316,41 @@ export default function CheckoutPage() {
   }, [quote?.id, created?.id])
 
   const previewSelection = useMemo(
-    () => calculateSelectedPreview(items, selectedIds),
-    [items, selectedIds],
+    () => calculateSelectedPreview(checkoutPurchaseRows(items, selectedIds, purchaseQuantities)),
+    [items, selectedIds, purchaseQuantities],
   )
+  const selectedItems = previewSelection.selectedItems
+  const hasInvalidQuantity = selectedItems.some(item => item.quantity > item.purchaseLimit)
+    || hasUnavailableSelection(selectedItems)
+  const hasInvalidDraft = selectedItems.some(item => invalidQuantityDrafts.has(item.id))
+  const selectionPayload = useMemo(() => ({
+    ...checkoutSelection(selectedItems.map(item => item.id)),
+    selectedProductQuantities: Object.fromEntries(selectedItems
+      .filter(item => !item.packId).map(item => [item.id, item.quantity])),
+    selectedPackQuantities: Object.fromEntries(selectedItems
+      .filter(item => item.packId).map(item => [item.packId, item.quantity])),
+  }), [selectedItems])
 
-  const toggleSelectedProduct = id => {
+  const changePurchaseQuantity = (id, quantity) => {
     setError('')
-    setSelectedIds(prev => {
-      const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-      try { sessionStorage.setItem(SELECTED_CART_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+    setVoucherError('')
+    setPurchaseQuantities(previous => ({ ...previous, [id]: quantity }))
+    return { success: true }
+  }
+
+  const updateQuantityValidity = useCallback((id, valid) => {
+    setInvalidQuantityDrafts(current => {
+      if (current.has(id) === !valid) return current
+      const next = new Set(current)
+      if (valid) next.delete(id)
+      else next.add(id)
       return next
     })
+  }, [])
+
+  const changeVoucher = code => {
+    setVoucherCode(code)
+    setVoucherError('')
   }
 
   const remaining = quote ? Math.max(0, Math.ceil((new Date(quote.expiresAt).getTime() - now) / 1000)) : 0
@@ -205,15 +358,15 @@ export default function CheckoutPage() {
   const requestServerQuote = useCallback(async ({ overrideVoucherCode = voucherCode, overrideCartVersion = cartVersion } = {}) => {
     const payload = {
       cartVersion: overrideCartVersion,
-      ...checkoutSelection(selectedIds),
+      ...selectionPayload,
       shipping,
       shippingMethod,
       voucherCode: overrideVoucherCode.trim() || null,
       paymentMethod,
     }
     const { data } = await orderApi.quote(payload)
-    return { ...data, reviewItems: checkoutReviewRows(data, previewSelection.selectedItems) }
-  }, [cartVersion, selectedIds, previewSelection.selectedItems, shipping, shippingMethod, voucherCode, paymentMethod])
+    return { ...data, reviewItems: checkoutReviewRows(data, selectedItems) }
+  }, [cartVersion, selectionPayload, selectedItems, shipping, shippingMethod, voucherCode, paymentMethod])
 
   const preview = async event => {
     event.preventDefault()
@@ -222,7 +375,7 @@ export default function CheckoutPage() {
       setError('Vui lòng chọn ít nhất một sản phẩm cần mua từ giỏ hàng.')
       return
     }
-    if (hasUnavailableSelection(previewSelection.selectedItems)) {
+    if (hasInvalidQuantity || hasInvalidDraft) {
       setError('Mặt hàng đã chọn đang vượt tồn kho hoặc có linh kiện không khả dụng.')
       return
     }
@@ -236,6 +389,7 @@ export default function CheckoutPage() {
     sending.current = true
     setBusy(true)
     setError('')
+    setVoucherError('')
     setReconfirmNotice('')
     const revision = identityRevision.current
     try {
@@ -247,8 +401,12 @@ export default function CheckoutPage() {
       }
     } catch (err) {
       if (revision === identityRevision.current) {
-        handleError(err)
-        if (err?.response?.status !== 401) void refresh()
+        if (err?.response?.data?.errorCode === 'VOUCHER_INVALID') {
+          setVoucherError(orderError(err))
+        } else {
+          handleError(err)
+          if (err?.response?.status !== 401) void refresh()
+        }
       }
     } finally {
       sending.current = false
@@ -299,7 +457,6 @@ export default function CheckoutPage() {
       setReconfirmNotice(recoveredFromTimeout
         ? 'Kết nối bị gián đoạn nhưng đơn hàng đã được tạo thành công trước đó. Hệ thống không tạo thêm đơn trùng.'
         : '')
-      setSelectedIds([])
       try { sessionStorage.removeItem(SELECTED_CART_STORAGE_KEY) } catch { /* ignore */ }
       await refresh()
 
@@ -355,22 +512,12 @@ export default function CheckoutPage() {
   }
 
   const step = created ? 2 : quote ? 1 : 0
-  const unselectedCount = Math.max(0, items.length - previewSelection.selectedSkuCount)
 
   return (
     <div className="orders-page checkout-page">
       <CartDemoPanel />
-      <nav className="checkout-nav">
-        <Link to="/cart"><ArrowLeft size={16} /> Giỏ hàng</Link>
-        <span><ShieldCheck size={16} /> Mua sắm an tâm</span>
-      </nav>
       <header className="checkout-hero">
-        <div>
-          <p className="checkout-eyebrow">PIXELCORE / CHECKOUT</p>
-          <h1>Hoàn thiện đơn hàng của bạn.</h1>
-          <p>Chọn sản phẩm cần mua, phương thức vận chuyển và ưu đãi phù hợp.</p>
-        </div>
-        <ShoppingBag size={48} strokeWidth={1.2} aria-hidden="true" />
+        <h1>Thanh toán</h1>
       </header>
       <CheckoutSteps step={step} />
 
@@ -441,239 +588,174 @@ export default function CheckoutPage() {
             <Link className="checkout-back" to="/cart">Về giỏ hàng</Link>
           </div>
         </section>
-      ) : ready && !items.length ? (
+      ) : ready && !quote && selectedItems.length === 0 ? (
         <section className="checkout-panel checkout-empty">
           <Package size={40} />
-          <h2>Giỏ hàng đang trống</h2>
-          <Link className="store-button" to="/catalog">Khám phá sản phẩm</Link>
+          <h2>{items.length ? 'Chưa có sản phẩm được chọn để mua' : 'Giỏ hàng đang trống'}</h2>
+          <Link className="store-button" to="/cart">Quay lại giỏ hàng</Link>
         </section>
       ) : !quote ? (
-        <form className="checkout-panel" onSubmit={preview} aria-busy={busy}>
-          <div className="checkout-section-title">
-            <span><ShoppingBag size={21} /></span>
-            <div><p>BƯỚC 01</p><h2 ref={heading} tabIndex={-1}>Sản phẩm chọn mua & Giao hàng</h2></div>
-          </div>
-          <p className="checkout-note">
-            Chọn những sản phẩm bạn muốn đặt trong lần này. Các sản phẩm bỏ chọn sẽ được giữ lại trong giỏ hàng.
-          </p>
-
-          <div className="checkout-selection-list" role="group" aria-label="Sản phẩm trong giỏ hàng">
-            {items.map(item => {
-              const checked = selectedIds.includes(item.id)
-              const soldOut = item.availableQuantity === 0
-              const overStock = !soldOut && item.availableQuantity != null && item.quantity > item.availableQuantity
-              return (
-                <label key={item.id} className={`checkout-select-item${checked ? ' is-selected' : ''}${soldOut ? ' is-disabled' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={busy || (soldOut && !checked)}
-                    onChange={() => toggleSelectedProduct(item.id)}
+        <div className="checkout-layout">
+          <CheckoutProducts
+            selection={previewSelection}
+            hasInvalidQuantity={hasInvalidQuantity}
+            disabled={busy || syncing || !ready}
+            loading={!ready}
+            onQuantityChange={changePurchaseQuantity}
+            onQuantityValidityChange={updateQuantityValidity}
+          />
+          <form className="checkout-panel checkout-order-form" onSubmit={preview} aria-busy={busy} aria-labelledby="checkout-form-title">
+            <div className="checkout-section-title">
+              <span><UserRound size={21} aria-hidden="true" /></span>
+              <h2 id="checkout-form-title" ref={heading} tabIndex={-1}>Thông tin đặt hàng</h2>
+            </div>
+            <div className="checkout-subsection">
+              <h3><MapPin size={17} aria-hidden="true" /> Người nhận và địa chỉ</h3>
+              {accountLoading && !user && <p className="checkout-status" role="status">Đang lấy thông tin tài khoản…</p>}
+              <fieldset disabled={busy || authLoading} className="checkout-fields">
+                {fields.map(([key, label, placeholder, maxLength, autoComplete]) => key === 'province' ? (
+                  <AddressSelect
+                    key={`province:${customerIdentity}`}
+                    label={label}
+                    placeholder="Gõ để tìm tỉnh / thành phố"
+                    options={provinces}
+                    value={shipping.province}
+                    disabled={busy || authLoading}
+                    onChange={value => setShipping(previous => changeProvince(previous, value))}
                   />
-                  {item.image ? (
-                    <img src={item.image} alt="" width="48" height="48" />
-                  ) : (
-                    <span className="checkout-item__placeholder"><Package size={20} /></span>
-                  )}
-                  <div className="checkout-select-item__info">
-                    <strong>{item.name}</strong>
-                    <span>
-                      {item.packId ? `${item.items.length} linh kiện` : `Số lượng: ${item.quantity}`} · Đơn giá: {formatVND(item.price)}
-                      {soldOut ? ' · Hết hàng' : overStock ? ` · Chỉ còn ${item.availableQuantity} sp` : ''}
-                    </span>
-                  </div>
-                  <strong>{formatVND(item.price * item.quantity)}</strong>
-                </label>
-              )
-            })}
-          </div>
-
-          <div className="checkout-subsection">
-            <h3><UserRound size={17} /> Thông tin người nhận & Địa chỉ</h3>
-            {accountLoading && !user && <p className="checkout-status" role="status">Đang lấy thông tin tài khoản…</p>}
-            <fieldset disabled={busy || authLoading} className="checkout-fields">
-              {fields.map(([key, label, placeholder, maxLength, autoComplete]) => key === 'province' ? (
-                <AddressSelect
-                  key={`province:${customerIdentity}`}
-                  label={label}
-                  placeholder="Gõ để tìm tỉnh / thành phố"
-                  options={provinces}
-                  value={shipping.province}
-                  disabled={busy || authLoading}
-                  onChange={value => setShipping(previous => changeProvince(previous, value))}
-                />
-              ) : key === 'district' ? (
-                <AddressSelect
-                  key={`district:${customerIdentity}:${shipping.province}`}
-                  label={label}
-                  placeholder={province ? 'Gõ để tìm quận / huyện' : placeholder}
-                  options={districts}
-                  value={shipping.district}
-                  disabled={!province || busy || authLoading}
-                  onChange={value => setShipping(previous => changeDistrict(previous, value))}
-                />
-              ) : key === 'ward' && wards.length > 0 ? (
-                <AddressSelect
-                  key={`ward:${customerIdentity}:${shipping.province}:${shipping.district}`}
-                  label={label}
-                  placeholder="Gõ để tìm phường / xã"
-                  options={wards}
-                  value={shipping.ward}
-                  disabled={!selectedDistrict || busy || authLoading}
-                  onChange={value => setShipping(previous => ({ ...previous, ward: value }))}
-                />
-              ) : key === 'ward' && !selectedDistrict ? (
-                <AddressSelect
-                  key={`ward-empty:${customerIdentity}:${shipping.province}`}
-                  label={label}
-                  placeholder="Chọn quận / huyện trước"
-                  options={[]}
-                  value=""
-                  disabled
-                  onChange={() => {}}
-                />
-              ) : (
-                <label key={key} className={key === 'addressLine' ? 'checkout-field--wide' : ''}>
-                  {label}<span aria-hidden="true"> *</span>
-                  <input
-                    required
-                    maxLength={maxLength}
-                    minLength={key === 'addressLine' ? 5 : key === 'recipient' ? 2 : undefined}
-                    type={key === 'phone' ? 'tel' : 'text'}
-                    autoComplete={autoComplete}
-                    placeholder={placeholder}
-                    value={shipping[key]}
-                    onChange={event => {
-                      edited.current.add(key)
-                      setShipping(value => ({ ...value, [key]: event.target.value }))
-                    }}
+                ) : key === 'district' ? (
+                  <AddressSelect
+                    key={`district:${customerIdentity}:${shipping.province}`}
+                    label={label}
+                    placeholder={province ? 'Gõ để tìm quận / huyện' : placeholder}
+                    options={districts}
+                    value={shipping.district}
+                    disabled={!province || busy || authLoading}
+                    onChange={value => setShipping(previous => changeDistrict(previous, value))}
                   />
-                </label>
-              ))}
-            </fieldset>
-          </div>
+                ) : key === 'ward' && wards.length > 0 ? (
+                  <AddressSelect
+                    key={`ward:${customerIdentity}:${shipping.province}:${shipping.district}`}
+                    label={label}
+                    placeholder="Gõ để tìm phường / xã"
+                    options={wards}
+                    value={shipping.ward}
+                    disabled={!selectedDistrict || busy || authLoading}
+                    onChange={value => setShipping(previous => ({ ...previous, ward: value }))}
+                  />
+                ) : key === 'ward' && !selectedDistrict ? (
+                  <AddressSelect
+                    key={`ward-empty:${customerIdentity}:${shipping.province}`}
+                    label={label}
+                    placeholder="Chọn quận / huyện trước"
+                    options={[]}
+                    value=""
+                    disabled
+                    onChange={() => {}}
+                  />
+                ) : (
+                  <label key={key} className={key === 'addressLine' ? 'checkout-field--wide' : ''}>
+                    {label}<span aria-hidden="true"> *</span>
+                    <input
+                      required
+                      maxLength={maxLength}
+                      minLength={key === 'addressLine' ? 5 : key === 'recipient' ? 2 : undefined}
+                      type={key === 'phone' ? 'tel' : 'text'}
+                      autoComplete={autoComplete}
+                      placeholder={placeholder}
+                      value={shipping[key]}
+                      onChange={event => {
+                        edited.current.add(key)
+                        setShipping(value => ({ ...value, [key]: event.target.value }))
+                      }}
+                    />
+                  </label>
+                ))}
+              </fieldset>
+            </div>
 
-          <div className="checkout-subsection">
-            <h3><Truck size={17} /> Phương thức vận chuyển</h3>
-            <div className="checkout-option-grid" role="radiogroup" aria-label="Phương thức vận chuyển">
-              {shippingOptions.map(option => (
-                <label
-                  key={option.method}
-                  className={`checkout-option-card${shippingMethod === option.method ? ' is-selected' : ''}${!option.available ? ' is-disabled' : ''}`}
-                >
+            <div className="checkout-subsection">
+              <h3><Truck size={17} /> Phương thức vận chuyển</h3>
+              <div className="checkout-option-grid" role="radiogroup" aria-label="Phương thức vận chuyển">
+                {shippingOptions.map(option => (
+                  <label
+                    key={option.method}
+                    className={`checkout-option-card${shippingMethod === option.method ? ' is-selected' : ''}${!option.available ? ' is-disabled' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="shippingMethod"
+                      value={option.method}
+                      checked={shippingMethod === option.method}
+                      disabled={busy || !option.available}
+                      onChange={() => setShippingMethod(option.method)}
+                    />
+                    <div>
+                      <strong>{option.label} — {option.fee === 0 ? 'Miễn phí' : formatVND(Number(option.fee))}</strong>
+                      <small>{option.available ? option.description : option.unavailableReason}</small>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="checkout-subsection">
+              <h3><CreditCard size={17} /> Phương thức thanh toán</h3>
+              <div className="checkout-option-grid" role="radiogroup" aria-label="Phương thức thanh toán">
+                <label className={`checkout-option-card${paymentMethod === 'COD' ? ' is-selected' : ''}`}>
                   <input
                     type="radio"
-                    name="shippingMethod"
-                    value={option.method}
-                    checked={shippingMethod === option.method}
-                    disabled={busy || !option.available}
-                    onChange={() => setShippingMethod(option.method)}
+                    name="paymentMethod"
+                    value="COD"
+                    checked={paymentMethod === 'COD'}
+                    disabled={busy}
+                    onChange={() => setPaymentMethod('COD')}
                   />
                   <div>
-                    <strong>{option.label} — {option.fee === 0 ? 'Miễn phí' : formatVND(Number(option.fee))}</strong>
-                    <small>{option.available ? option.description : option.unavailableReason}</small>
+                    <strong>Thanh toán khi nhận hàng (COD)</strong>
+                    <small>Kiểm tra và thanh toán tiền mặt khi nhận hàng.</small>
                   </div>
                 </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="checkout-subsection">
-            <h3><Tag size={17} /> Mã giảm giá (Voucher)</h3>
-            <div className="checkout-voucher-box">
-              <input
-                type="text"
-                maxLength={50}
-                placeholder="Nhập mã giảm giá (VD: PIXEL50K, PIXEL5)"
-                value={voucherCode}
-                disabled={busy}
-                onChange={event => setVoucherCode(event.target.value.toUpperCase())}
-              />
-              {voucherCode && (
-                <button type="button" className="checkout-voucher-clear" onClick={() => setVoucherCode('')}>
-                  Bỏ mã
-                </button>
-              )}
-            </div>
-            {availableVouchers.length > 0 && (
-              <div className="checkout-voucher-chips">
-                {availableVouchers.map(v => {
-                  const eligible = previewSelection.selectedSubtotal >= Number(v.minOrderSubtotal)
-                  return (
-                    <button
-                      type="button"
-                      key={v.code}
-                      disabled={busy || !eligible}
-                      className={`checkout-voucher-chip${voucherCode === v.code ? ' is-active' : ''}`}
-                      onClick={() => setVoucherCode(voucherCode === v.code ? '' : v.code)}
-                      title={v.description}
-                    >
-                      <strong>{v.code}</strong> · {v.description}
-                    </button>
-                  )
-                })}
+                <label className={`checkout-option-card${paymentMethod === 'VNPAY' ? ' is-selected' : ''}`}>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="VNPAY"
+                    checked={paymentMethod === 'VNPAY'}
+                    disabled={busy}
+                    onChange={() => setPaymentMethod('VNPAY')}
+                  />
+                  <div>
+                    <strong>Thanh toán trực tuyến (VNPay)</strong>
+                    <small>Tạo đơn giữ hàng và chuyển sang bước thanh toán trực tuyến.</small>
+                  </div>
+                </label>
               </div>
-            )}
-          </div>
-
-          <div className="checkout-subsection">
-            <h3><CreditCard size={17} /> Phương thức thanh toán</h3>
-            <div className="checkout-option-grid" role="radiogroup" aria-label="Phương thức thanh toán">
-              <label className={`checkout-option-card${paymentMethod === 'COD' ? ' is-selected' : ''}`}>
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="COD"
-                  checked={paymentMethod === 'COD'}
-                  disabled={busy}
-                  onChange={() => setPaymentMethod('COD')}
-                />
-                <div>
-                  <strong>Thanh toán khi nhận hàng (COD)</strong>
-                  <small>Kiểm tra và thanh toán tiền mặt khi nhận hàng.</small>
-                </div>
-              </label>
-              <label className={`checkout-option-card${paymentMethod === 'VNPAY' ? ' is-selected' : ''}`}>
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="VNPAY"
-                  checked={paymentMethod === 'VNPAY'}
-                  disabled={busy}
-                  onChange={() => setPaymentMethod('VNPAY')}
-                />
-                <div>
-                  <strong>Thanh toán trực tuyến (VNPay)</strong>
-                  <small>Tạo đơn giữ hàng và chuyển sang bước thanh toán trực tuyến.</small>
-                </div>
-              </label>
             </div>
-          </div>
 
-          <div className="checkout-mini-summary">
-            <span>
-              <Package size={19} /> Đã chọn {previewSelection.selectedQuantity} sản phẩm
-              {unselectedCount > 0 ? ` (giữ lại ${unselectedCount} mặt hàng trong giỏ)` : ''}
-            </span>
-            <div>
-              <span>Tạm tính</span>
-              <strong>{formatVND(previewSelection.selectedSubtotal)}</strong>
+            <CheckoutVoucher
+              code={voucherCode}
+              error={voucherError}
+              vouchers={availableVouchers}
+              subtotal={previewSelection.selectedSubtotal}
+              busy={busy}
+              onCodeChange={changeVoucher}
+            />
+
+            <div className="checkout-footer">
+              <Link className="checkout-back" to="/cart"><ArrowLeft size={16} /> Quay lại giỏ hàng</Link>
+              <button
+                className="store-button"
+                disabled={busy || syncing || authLoading || !ready || selectedItems.length === 0 || hasInvalidQuantity || hasInvalidDraft}
+                type="submit"
+              >
+                Tính tổng tiền & Tiếp tục <ArrowRight size={17} />
+              </button>
             </div>
-          </div>
-
-          <div className="checkout-footer">
-            <Link className="checkout-back" to="/cart"><ArrowLeft size={16} /> Quay lại giỏ hàng</Link>
-            <button
-              className="store-button"
-              disabled={busy || syncing || authLoading || !ready || previewSelection.selectedItems.length === 0}
-              type="submit"
-            >
-              Tính tổng tiền & Tiếp tục <ArrowRight size={17} />
-            </button>
-          </div>
-          {syncing && !busy && <p className="checkout-status" role="status">Đang đồng bộ giỏ hàng…</p>}
-          {busy && <p className="checkout-status" role="status">Backend đang kiểm tra tồn kho, phí vận chuyển và tính tổng tiền…</p>}
-        </form>
+            {syncing && !busy && <p className="checkout-status" role="status">Đang đồng bộ giỏ hàng…</p>}
+            {busy && <p className="checkout-status" role="status">Đang kiểm tra tồn kho, phí vận chuyển và tính tổng tiền…</p>}
+          </form>
+        </div>
       ) : (
         <section className="checkout-panel" aria-labelledby="confirmation-title" aria-busy={busy}>
           <div className="checkout-section-title">
