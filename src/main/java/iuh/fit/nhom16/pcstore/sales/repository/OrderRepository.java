@@ -10,6 +10,7 @@ import iuh.fit.nhom16.pcstore.sales.repository.CheckoutEntities.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Tuple;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
@@ -19,6 +20,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -90,6 +93,40 @@ public class OrderRepository {
                 product.getVersion() == null ? 0 : product.getVersion());
     }
 
+    public Map<UUID, Stock> readStock(Map<UUID, Integer> quantities) {
+        return checkoutStock(quantities, false);
+    }
+
+    public Map<UUID, Stock> lockStock(Map<UUID, Integer> quantities) {
+        return checkoutStock(quantities, true);
+    }
+
+    private Map<UUID, Stock> checkoutStock(Map<UUID, Integer> quantities, boolean lock) {
+        if (quantities.isEmpty()) return Map.of();
+        // Select scalar stock data to skip eager catalog associations.
+        var query = em.createQuery("""
+                select p.id as id, p.name as name, p.sku as sku, p.price as price,
+                       p.warrantyMonths as warranty, c.slug as categorySlug,
+                       p.stockOnHand - p.reservedQuantity as available,
+                       p.status as status, p.version as version
+                from Product p left join p.category c where p.id in :ids order by p.id
+                """, Tuple.class).setParameter("ids", quantities.keySet());
+        if (lock) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+        Map<UUID, Stock> stocks = new HashMap<>();
+        for (Tuple row : query.getResultList()) {
+            UUID id = row.get("id", UUID.class);
+            Short warranty = row.get("warranty", Short.class);
+            String categorySlug = row.get("categorySlug", String.class);
+            Line line = new Line(id, row.get("name", String.class), row.get("sku", String.class),
+                    row.get("price", BigDecimal.class), quantities.get(id),
+                    CategoryWarrantyPolicy.resolveWarrantyMonths(warranty, categorySlug));
+            Long version = row.get("version", Long.class);
+            stocks.put(id, new Stock(line, row.get("available", Integer.class), row.get("status", String.class),
+                    version == null ? 0 : version));
+        }
+        return stocks;
+    }
+
     public Optional<Voucher> findVoucher(String code) {
         return voucher(code, false).map(VoucherEntity::view);
     }
@@ -112,14 +149,24 @@ public class OrderRepository {
                 .getSingleResult().intValue();
     }
 
-    public List<VoucherView> activeVouchers(Instant now) {
+    public List<VoucherView> activeVouchers(UUID customerId, Instant now) {
+        return availableVoucherEntities(customerId, now).stream().map(VoucherEntity::option).toList();
+    }
+
+    public List<VoucherRuleSnapshot> availableVoucherRules(UUID customerId, Instant now) {
+        return availableVoucherEntities(customerId, now).stream().map(VoucherEntity::rule).toList();
+    }
+
+    private List<VoucherEntity> availableVoucherEntities(UUID customerId, Instant now) {
         return em.createQuery("""
                 select v from CheckoutVoucher v where v.active = true
                 and v.startsAt <= :now and v.expiresAt > :now
                 and (v.usageLimit is null or v.usedCount < v.usageLimit)
+                and (select count(u) from CheckoutVoucherUsage u
+                     where u.voucherCode = v.code and u.customerId = :customerId) < v.perUserLimit
                 order by v.minOrderSubtotal, v.code
-                """, VoucherEntity.class).setParameter("now", now).getResultList().stream()
-                .map(VoucherEntity::option).toList();
+                """, VoucherEntity.class).setParameter("now", now).setParameter("customerId", customerId)
+                .getResultList();
     }
 
     public List<Voucher> percentVouchers(String query, int offset, int limit) {
@@ -216,11 +263,47 @@ public class OrderRepository {
         em.persist(new QuoteEntity(quote));
     }
 
+    public void saveQuote(Quote quote, QuoteRequest request) {
+        QuoteEntity entity = new QuoteEntity(quote);
+        entity.saveDraftRequest(request);
+        em.persist(entity);
+    }
+
     public Quote lockQuote(UUID id, UUID customer) {
-        QuoteEntity quote = em.find(QuoteEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+        return unusedQuote(id, customer, LockModeType.PESSIMISTIC_WRITE).view();
+    }
+
+    public CheckoutDraft checkoutDraft(UUID id, UUID customer, Instant now) {
+        QuoteEntity quote = unusedQuote(id, customer, LockModeType.NONE);
+        if (quote.draftRequest == null) throw OrderException.missing();
+        if (!quote.expiresAt.isAfter(now)) throw OrderException.quoteExpired();
+        return quote.draft();
+    }
+
+    public CheckoutDraftPage listCheckoutDrafts(UUID customer, int page, Instant now) {
+        var rows = em.createQuery("""
+                select q.id, q.recipient, q.expiresAt, q.total, case when q.expiresAt <= :now then true else false end
+                from CheckoutQuote q where q.customerId = :customer and q.draftRequest is not null
+                      and q.consumed = false and q.superseded = false
+                order by q.expiresAt desc, q.id
+                """, CheckoutDraftSummary.class).setParameter("customer", customer).setParameter("now", now)
+                .setFirstResult(Math.multiplyExact(page, ORDER_PAGE_SIZE)).setMaxResults(ORDER_PAGE_SIZE + 1).getResultList();
+        boolean hasNext = rows.size() > ORDER_PAGE_SIZE;
+        return new CheckoutDraftPage(hasNext ? rows.subList(0, ORDER_PAGE_SIZE) : rows, hasNext);
+    }
+
+    public void supersedeDraft(UUID id, UUID customer, Instant now) {
+        QuoteEntity previous = unusedQuote(id, customer, LockModeType.PESSIMISTIC_WRITE);
+        if (previous.expiresAt.isAfter(now)) previous.superseded = true;
+    }
+
+    private QuoteEntity unusedQuote(UUID id, UUID customer, LockModeType lock) {
+        QuoteEntity quote = em.find(QuoteEntity.class, id, lock);
         if (quote == null || !customer.equals(quote.customerId)) throw OrderException.missing();
-        if (quote.consumed) throw OrderException.conflict("QUOTE_USED", "Bản xem trước đơn hàng đã được sử dụng.");
-        return quote.view();
+        if (quote.consumed || quote.superseded) {
+            throw OrderException.conflict("QUOTE_USED", "Đơn đã lưu đã được xác nhận hoặc thay thế. Vui lòng xem lại đơn hàng của bạn.");
+        }
+        return quote;
     }
 
     public List<Line> orderLines(UUID id) {
@@ -248,9 +331,7 @@ public class OrderRepository {
         if (quote.items() == null || quote.items().isEmpty()) {
             throw OrderException.conflict("EMPTY_ORDER_ITEMS", "Đơn hàng phải có ít nhất một sản phẩm chi tiết.");
         }
-        QuoteEntity source = em.find(QuoteEntity.class, quote.id(), LockModeType.PESSIMISTIC_WRITE);
-        if (source == null || !quote.customerId().equals(source.customerId)) throw OrderException.missing();
-        if (source.consumed) throw OrderException.conflict("QUOTE_USED", "Bản xem trước đơn hàng đã được sử dụng.");
+        QuoteEntity source = unusedQuote(quote.id(), quote.customerId(), LockModeType.PESSIMISTIC_WRITE);
         source.consumed = true;
         em.persist(new OrderEntity(id, quote, paymentMethod, initialStatus, email, expiry, clock.instant()));
         // Persist the aggregate and its items before usages/history with scalar order_id FKs.
@@ -359,6 +440,32 @@ public class OrderRepository {
         product.setReservedQuantity((int) reserved);
         product.setUpdatedAt(OffsetDateTime.now(clock));
         em.flush();
+    }
+
+    public void reserveStock(Map<UUID, Integer> quantities) {
+        if (quantities.isEmpty()) return;
+        var ids = new ArrayList<>(quantities.keySet());
+        var increments = new StringBuilder("case p.id");
+        for (int index = 0; index < ids.size(); index++) {
+            increments.append(" when :id").append(index).append(" then :quantity").append(index);
+        }
+        increments.append(" else 0 end");
+        // Checkout has locked these rows without loading Product entities into the persistence context.
+        var update = em.createQuery("""
+                update versioned Product p
+                set p.reservedQuantity = p.reservedQuantity + (%1$s), p.updatedAt = :now
+                where p.id in :ids and p.status = 'ACTIVE'
+                and (%1$s) <= p.stockOnHand - p.reservedQuantity
+                """.formatted(increments)).setParameter("now", OffsetDateTime.now(clock)).setParameter("ids", ids);
+        for (int index = 0; index < ids.size(); index++) {
+            UUID id = ids.get(index);
+            int quantity = quantities.get(id);
+            if (quantity <= 0) throw new IllegalArgumentException("Reserved quantity must be positive");
+            update.setParameter("id" + index, id).setParameter("quantity" + index, quantity);
+        }
+        if (update.executeUpdate() != ids.size()) {
+            throw OrderException.conflict("INSUFFICIENT_STOCK", "Không đủ tồn kho khả dụng hoặc sản phẩm không còn tồn tại.");
+        }
     }
 
     public void consume(UUID id, int quantity) {

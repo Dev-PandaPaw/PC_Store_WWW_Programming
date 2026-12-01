@@ -72,7 +72,16 @@ public final class OrderDtos {
             @Size(max = 100) @JsonDeserialize(contentUsing = StrictIntegerDeserializer.class)
             Map<@NotNull UUID, @NotNull @Min(1) @Max(99) Integer> selectedProductQuantities,
             @Size(max = 20) @JsonDeserialize(contentUsing = StrictIntegerDeserializer.class)
-            Map<@NotNull UUID, @NotNull @Min(1) @Max(99) Integer> selectedPackQuantities) {
+            Map<@NotNull UUID, @NotNull @Min(1) @Max(99) Integer> selectedPackQuantities,
+            UUID replacesQuoteId) {
+
+        public QuoteRequest(long cartVersion, Shipping shipping, List<UUID> selectedProductIds,
+                            ShippingMethod shippingMethod, String voucherCode, PaymentMethod paymentMethod,
+                            List<UUID> selectedPackIds, Map<UUID, Integer> selectedProductQuantities,
+                            Map<UUID, Integer> selectedPackQuantities) {
+            this(cartVersion, shipping, selectedProductIds, shippingMethod, voucherCode, paymentMethod,
+                    selectedPackIds, selectedProductQuantities, selectedPackQuantities, null);
+        }
 
         public QuoteRequest(long cartVersion, Shipping shipping, List<UUID> selectedProductIds,
                             ShippingMethod shippingMethod, String voucherCode, PaymentMethod paymentMethod,
@@ -282,6 +291,12 @@ public final class OrderDtos {
             BigDecimal total) { }
 
     public record OrderSummaryPage(List<OrderSummary> items, boolean hasNext) { }
+
+    public record CheckoutDraft(Quote quote, QuoteRequest request) { }
+
+    public record CheckoutDraftSummary(UUID id, String recipient, Instant expiresAt, BigDecimal total, boolean expired) { }
+
+    public record CheckoutDraftPage(List<CheckoutDraftSummary> items, boolean hasNext) { }
 
     public record Order(
             UUID id,

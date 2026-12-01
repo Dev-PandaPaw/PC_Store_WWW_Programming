@@ -47,4 +47,8 @@ public class OrderException extends RuntimeException {
     public static OrderException missing() {
         return new OrderException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy dữ liệu.");
     }
+
+    public static OrderException quoteExpired() {
+        return conflict("QUOTE_EXPIRED", "Đơn chưa xác nhận đã bị hủy do quá thời hạn.");
+    }
 }

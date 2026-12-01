@@ -8,6 +8,7 @@ import iuh.fit.nhom16.pcstore.sales.dto.OrderDtos.Account;
 import iuh.fit.nhom16.pcstore.sales.exception.OrderException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Tuple;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -39,15 +40,29 @@ public class OrderActorResolver {
         if (id == null) throw new OrderException(HttpStatus.UNAUTHORIZED, "LOGIN_REQUIRED", "Vui lòng đăng nhập trước khi đặt hàng.");
         return id;
     }
+
+    public void requireCustomerForRead(UUID id) {
+        var rows = em.createQuery("""
+                select u.status as accountStatus, r as accountRole from User u
+                left join u.roles r where u.id = :id
+                """, Tuple.class).setParameter("id", id).getResultList();
+        if (rows.isEmpty() || !"ACTIVE".equalsIgnoreCase(rows.getFirst().get("accountStatus", String.class))) {
+            throw inactiveAccount();
+        }
+        boolean customer = rows.stream().map(row -> row.get("accountRole", String.class))
+                .anyMatch(role -> role != null && "CUSTOMER".equals(role.replace("ROLE_", "")));
+        if (!customer) throw roleRequired();
+    }
+
     // Recheck status and roles in the transaction, including when the session is still valid.
     public Account require(UUID id, String role) {
         User user = em.find(User.class, id);
-        if (user == null) throw new OrderException(HttpStatus.UNAUTHORIZED, "ACCOUNT_INACTIVE", "Tài khoản không khả dụng.");
+        if (user == null) throw inactiveAccount();
         // Refresh even when OSIV already loaded the identity earlier in this request.
         // Read-only endpoints cannot acquire FOR SHARE locks in PostgreSQL read-only transactions.
         em.refresh(user, TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                 ? LockModeType.NONE : LockModeType.PESSIMISTIC_READ);
-        if (!user.isActive()) throw new OrderException(HttpStatus.UNAUTHORIZED, "ACCOUNT_INACTIVE", "Tài khoản không khả dụng.");
+        if (!user.isActive()) throw inactiveAccount();
 
         UserAddress defaultAddress = addresses != null
                 ? addresses.findFirstByUserIdAndDefaultAddressTrue(id).orElse(null)
@@ -73,7 +88,15 @@ public class OrderActorResolver {
                 ward,
                 addressLine
         );
-        if (!account.roles().contains(role)) throw new OrderException(HttpStatus.FORBIDDEN, "ROLE_REQUIRED", "Không có quyền thực hiện thao tác.");
+        if (!account.roles().contains(role)) throw roleRequired();
         return account;
+    }
+
+    private static OrderException inactiveAccount() {
+        return new OrderException(HttpStatus.UNAUTHORIZED, "ACCOUNT_INACTIVE", "Tài khoản không khả dụng.");
+    }
+
+    private static OrderException roleRequired() {
+        return new OrderException(HttpStatus.FORBIDDEN, "ROLE_REQUIRED", "Không có quyền thực hiện thao tác.");
     }
 }

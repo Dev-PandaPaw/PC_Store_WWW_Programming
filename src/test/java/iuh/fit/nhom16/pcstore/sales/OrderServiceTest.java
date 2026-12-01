@@ -47,6 +47,10 @@ class OrderServiceTest {
         when(actors.require(eq(actor), anyString())).thenReturn(
                 new Account(actor, "Customer", "demo@example.test", "+84912345678", true, List.of("CUSTOMER", "ADMIN")));
         when(carts.lock(actor)).thenReturn(cart);
+        when(carts.read(actor)).thenReturn(cart);
+        var stock = new OrderRepository.Stock(line, 5, "ACTIVE", 1L);
+        when(orders.readStock(Map.of(product, 2))).thenReturn(Map.of(product, stock));
+        when(orders.lockStock(Map.of(product, 2))).thenReturn(Map.of(product, stock));
         when(orders.lockProduct(product, 2)).thenReturn(new OrderRepository.Stock(line, 5, "ACTIVE", 1L));
         when(orders.lockProduct(product, 3)).thenReturn(new OrderRepository.Stock(line, 5, "ACTIVE", 1L));
         when(orders.lockProduct(secondProduct, 1)).thenReturn(new OrderRepository.Stock(secondLine, 4, "ACTIVE", 1L));
@@ -125,7 +129,29 @@ class OrderServiceTest {
         assertEquals(BigDecimal.valueOf(100_000), result.discountAmount());
         assertEquals(BigDecimal.valueOf(1_980_000), result.total());
         assertEquals("PIXEL5", result.voucherCode());
-        verify(orders, never()).reserve(any(), anyInt());
+        verify(orders, never()).reserveStock(anyMap());
+        verify(orders, never()).availableVoucherRules(any(), any());
+    }
+
+    @Test
+    void quoteWithoutCodeSelectsLargestEffectiveDiscountForTheSelectedProducts() {
+        var capped = new VoucherRuleSnapshot("PERCENT", "PERCENT", BigDecimal.valueOf(20),
+                BigDecimal.ZERO, BigDecimal.valueOf(50_000));
+        var ineligible = new VoucherRuleSnapshot("MINIMUM", "FIXED", BigDecimal.valueOf(250_000),
+                BigDecimal.valueOf(3_000_000), null);
+        var best = new VoucherRuleSnapshot("FIXED", "FIXED", BigDecimal.valueOf(100_000), BigDecimal.ZERO, null);
+        when(orders.availableVoucherRules(actor, now)).thenReturn(List.of(capped, ineligible, best));
+
+        Quote result = service.quote(actor, new QuoteRequest(3, validShipping()));
+
+        assertEquals(best.code(), result.voucherCode());
+        assertEquals(best, result.voucherRule());
+        assertEquals(BigDecimal.valueOf(100_000), result.discountAmount());
+        assertEquals(BigDecimal.valueOf(1_950_000), result.total());
+        verify(carts, never()).lock(actor);
+        verify(orders).readStock(Map.of(product, 2));
+        verify(orders, never()).lockStock(anyMap());
+        verify(orders, never()).reserveStock(anyMap());
     }
 
     @Test
@@ -155,7 +181,7 @@ class OrderServiceTest {
                         List.of(UUID.randomUUID()), ShippingMethod.EXPRESS, null, PaymentMethod.COD)));
         assertEquals("CART_ITEM_NOT_IN_CART", notInCart.code());
 
-        when(carts.lock(actor)).thenReturn(new CartSession(UUID.randomUUID(), 0, Map.of()));
+        when(carts.read(actor)).thenReturn(new CartSession(UUID.randomUUID(), 0, Map.of()));
         OrderException empty = assertThrows(OrderException.class, () -> service.quote(actor,
                 new QuoteRequest(0, new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "123 Nguyễn Huệ", "Quận 1"))));
         assertEquals("EMPTY_CART", empty.code());
@@ -164,25 +190,26 @@ class OrderServiceTest {
     @Test
     void rejectsQuantityOverridesForUnselectedItemsOrAboveAvailableStock() {
         UUID other = UUID.randomUUID();
-        when(carts.lock(actor)).thenReturn(new CartSession(UUID.randomUUID(), 3, Map.of(product, 2, other, 1)));
+        when(carts.read(actor)).thenReturn(new CartSession(UUID.randomUUID(), 3, Map.of(product, 2, other, 1)));
         OrderException unselected = assertThrows(OrderException.class, () -> service.quote(actor,
                 new QuoteRequest(3, validShipping(), List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD,
                         List.of(), Map.of(other, 1))));
         assertEquals("INVALID_SELECTED_QUANTITY", unselected.code());
 
-        when(orders.lockProduct(product, 3)).thenReturn(new OrderRepository.Stock(line, 2, "ACTIVE", 1L));
+        when(orders.readStock(Map.of(product, 3))).thenReturn(Map.of(product, new OrderRepository.Stock(line, 2, "ACTIVE", 1L)));
         OrderException exceedsStock = assertThrows(OrderException.class, () -> service.quote(actor,
                 new QuoteRequest(3, validShipping(), List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD,
                         List.of(), Map.of(product, 3))));
         assertEquals("INSUFFICIENT_STOCK", exceedsStock.code());
-        verify(orders, never()).saveQuote(any());
+        verify(orders, never()).saveQuote(any(), any());
     }
 
     @Test
     void priceChangeBetweenQuoteAndPlacementRequiresReconfirmationWithRecalculatedTotal() {
         // Catalog price changed from 1,000,000 to 1,200,000 before user confirmed placement
-        when(orders.lockProduct(product, 2)).thenReturn(
-                new OrderRepository.Stock(new Line(product, "PC", "PC-01", BigDecimal.valueOf(1_200_000), 2, 36), 5, "ACTIVE", 2L));
+        var updatedLine = new Line(product, "PC", "PC-01", BigDecimal.valueOf(1_200_000), 2, 36);
+        when(orders.lockStock(Map.of(product, 2))).thenReturn(
+                Map.of(product, new OrderRepository.Stock(updatedLine, 5, "ACTIVE", 2L)));
 
         OrderException ex = assertThrows(OrderException.class,
                 () -> service.place(actor, "price-change-1", new PlaceRequest(quoteId, PaymentMethod.COD)));
@@ -191,7 +218,7 @@ class OrderServiceTest {
         assertEquals(true, ex.details().get("reconfirmationRequired"));
         PricingBreakdown recalculated = (PricingBreakdown) ex.details().get("recalculatedPricing");
         assertEquals(BigDecimal.valueOf(2_450_000), recalculated.total());
-        verify(orders, never()).reserve(any(), anyInt());
+        verify(orders, never()).reserveStock(anyMap());
         verify(orders, never()).create(any(), any(), any(), any(), any(), any());
     }
 
@@ -217,7 +244,7 @@ class OrderServiceTest {
         PricingBreakdown recalculated = (PricingBreakdown) ex.details().get("recalculatedPricing");
         assertEquals(BigDecimal.ZERO, recalculated.discountAmount());
         assertEquals(BigDecimal.valueOf(2_050_000), recalculated.total());
-        verify(orders, never()).reserve(any(), anyInt());
+        verify(orders, never()).reserveStock(anyMap());
     }
 
     @Test
@@ -230,8 +257,9 @@ class OrderServiceTest {
                 "PIXEL5", "5% off", "PERCENT", new BigDecimal("5"), BigDecimal.valueOf(1_000_000), BigDecimal.valueOf(500_000),
                 100, 0, 2, true, now.minusSeconds(3600), now.plusSeconds(3600), 0L)));
         // Live price: 1,200,000 -> live subtotal 2,400,000 -> discount must become 120,000
-        when(orders.lockProduct(product, 2)).thenReturn(
-                new OrderRepository.Stock(new Line(product, "PC", "PC-01", BigDecimal.valueOf(1_200_000), 2, 36), 5, "ACTIVE", 2L));
+        var updatedLine = new Line(product, "PC", "PC-01", BigDecimal.valueOf(1_200_000), 2, 36);
+        when(orders.lockStock(Map.of(product, 2))).thenReturn(
+                Map.of(product, new OrderRepository.Stock(updatedLine, 5, "ACTIVE", 2L)));
 
         OrderException ex = assertThrows(OrderException.class,
                 () -> service.place(actor, "price-voucher-1", new PlaceRequest(quoteId, PaymentMethod.COD)));
@@ -289,12 +317,12 @@ class OrderServiceTest {
                 new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Phúc Xá", "123 Street", "Quận 1"),
                 List.of(product), ShippingMethod.EXPRESS, null, PaymentMethod.COD)));
         assertEquals("INVALID_SHIPPING_ADDRESS", mismatch.code());
-        verify(orders, never()).saveQuote(any());
+        verify(orders, never()).saveQuote(any(), any());
     }
 
     @Test
     void insufficientStockReportsAvailableQuantityAndDoesNotCreateOrder() {
-        when(orders.lockProduct(product, 2)).thenReturn(new OrderRepository.Stock(line, 1, "ACTIVE", 1L));
+        when(orders.lockStock(Map.of(product, 2))).thenReturn(Map.of(product, new OrderRepository.Stock(line, 1, "ACTIVE", 1L)));
         OrderException ex = assertThrows(OrderException.class,
                 () -> service.place(actor, "stock-short-1", new PlaceRequest(quoteId, PaymentMethod.COD)));
         assertEquals("INSUFFICIENT_STOCK", ex.code());
@@ -312,7 +340,7 @@ class OrderServiceTest {
     void staleCartCannotQuote() {
         assertEquals("CART_VERSION_CONFLICT", assertThrows(OrderException.class, () -> service.quote(actor,
                 new QuoteRequest(2, new Shipping("Customer", "0912345678", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "123 Nguyễn Huệ", "Quận 1")))).code());
-        verify(orders, never()).saveQuote(any());
+        verify(orders, never()).saveQuote(any(), any());
     }
 
     @Test
@@ -321,9 +349,11 @@ class OrderServiceTest {
                 new Account(actor, "Customer", "mail", "+84912345678", false, List.of("CUSTOMER")));
         Quote quoted = service.quote(actor, new QuoteRequest(3, validShipping()));
         assertEquals(actor, quoted.customerId());
+        assertNull(quoted.voucherCode());
+        assertEquals(BigDecimal.ZERO, quoted.discountAmount());
         assertEquals(id, service.place(actor, "request-123", new PlaceRequest(quoteId, PaymentMethod.COD)).id());
         verify(orders).create(any(), any(), eq(PaymentMethod.COD), eq(OrderStatus.PENDING_CONFIRMATION), eq("mail"), any());
-        verify(orders).reserve(product, 2);
+        verify(orders).reserveStock(Map.of(product, 2));
         verify(events).publishEvent(argThat((Object event) ->
                 event instanceof iuh.fit.nhom16.pcstore.sales.service.OrderNotification notification
                         && notification.kind() == iuh.fit.nhom16.pcstore.sales.service.OrderNotification.NotificationKind.ORDER_PLACED_COD));
@@ -334,7 +364,7 @@ class OrderServiceTest {
         when(orders.lockQuote(quoteId, actor)).thenReturn(quote(now));
         assertEquals("QUOTE_EXPIRED", assertThrows(OrderException.class,
                 () -> service.place(actor, "request-123", new PlaceRequest(quoteId, PaymentMethod.COD))).code());
-        verify(orders, never()).reserve(any(), anyInt());
+        verify(orders, never()).reserveStock(anyMap());
     }
 
     @Test
@@ -342,7 +372,7 @@ class OrderServiceTest {
         when(orders.replay(eq(actor), anyString(), any())).thenReturn(Optional.of(id));
         assertEquals(id, service.place(actor, "request-123", new PlaceRequest(quoteId, PaymentMethod.COD)).id());
         verify(orders, never()).lockQuote(any(), any());
-        verify(orders, never()).reserve(any(), anyInt());
+        verify(orders, never()).reserveStock(anyMap());
         verify(carts, never()).save(any());
 
         when(orders.findOrderByIdempotencyKey(actor, "request-123")).thenReturn(Optional.of(id));

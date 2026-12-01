@@ -60,8 +60,8 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<VoucherView> availableVouchers(UUID actor) {
-        actors.require(actor, "CUSTOMER");
-        return orders.activeVouchers(clock.instant());
+        actors.requireCustomerForRead(actor);
+        return orders.activeVouchers(actor, clock.instant());
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +72,7 @@ public class OrderService {
     }
 
     public Quote quote(UUID actor, QuoteRequest request) {
-        Account customer = actors.require(actor, "CUSTOMER");
+        actors.require(actor, "CUSTOMER");
 
         ResolvedShipping resolvedShipping = ShippingPolicy.verifyAndResolve(
                 request.resolvedShippingMethod(), request.shipping());
@@ -81,7 +81,7 @@ public class OrderService {
         BigDecimal shippingFee = resolvedShipping.fee();
         PaymentMethod paymentMethod = request.resolvedPaymentMethod();
 
-        CartSession cart = carts.lock(actor);
+        CartSession cart = carts.read(actor);
         requireValidCartVersion(cart, request.cartVersion());
 
         boolean all = request.selectedProductIds() == null && request.selectedPackIds() == null;
@@ -106,26 +106,15 @@ public class OrderService {
             }
             parts.forEach(productId -> selectedItems.merge(productId, quantity, Integer::sum));
         });
+        if (selectedItems.values().stream().anyMatch(quantity -> quantity < 1 || quantity > 99)) {
+            throw OrderException.conflict("INVALID_QUANTITY", "Số lượng đặt mua phải là số nguyên từ 1 đến 99.");
+        }
+        Map<UUID, OrderRepository.Stock> stocks = orders.readStock(selectedItems);
         List<Line> lines = new ArrayList<>();
         List<Map<String, Object>> itemIssues = new ArrayList<>();
-        for (var entry : selectedItems.entrySet().stream()
-                .sorted(Comparator.comparing(e -> e.getKey().toString())).toList()) {
-            int qty = entry.getValue();
-            if (qty < 1 || qty > 99) {
-                throw OrderException.conflict("INVALID_QUANTITY", "Số lượng đặt mua phải là số nguyên từ 1 đến 99.");
-            }
-            OrderRepository.Stock stock;
-            try {
-                stock = orders.lockProduct(entry.getKey(), qty);
-            } catch (OrderException missingEx) {
-                itemIssues.add(Map.of(
-                        "productId", entry.getKey(),
-                        "requestedQuantity", qty,
-                        "availableQuantity", 0,
-                        "reason", "PRODUCT_DELETED"));
-                continue;
-            }
-            Optional<Map<String, Object>> issue = inspectProductIssue(stock, qty);
+        for (UUID productId : selectedItems.keySet().stream().sorted(Comparator.comparing(UUID::toString)).toList()) {
+            OrderRepository.Stock stock = stocks.get(productId);
+            Optional<Map<String, Object>> issue = inspectProductIssue(productId, null, stock, selectedItems.get(productId));
             if (issue.isPresent()) {
                 itemIssues.add(issue.get());
             } else {
@@ -139,15 +128,25 @@ public class OrderService {
         String voucherCode = request.normalizedVoucherCode();
         VoucherRuleSnapshot voucherRule = null;
         BigDecimal discountAmount = BigDecimal.ZERO;
+        Instant now = clock.instant();
         if (voucherCode != null) {
             OrderRepository.Voucher voucher = orders.findVoucher(voucherCode)
                     .orElseThrow(() -> OrderException.conflict("VOUCHER_INVALID", "Mã giảm giá không tồn tại hoặc không hợp lệ."));
-            validateVoucherStrict(voucher, actor, subtotal, clock.instant());
+            validateVoucherStrict(voucher, actor, subtotal, now);
             voucherRule = voucher.toRuleSnapshot();
             discountAmount = voucherRule.calculateDiscount(subtotal);
+        } else {
+            for (VoucherRuleSnapshot candidate : orders.availableVoucherRules(actor, now)) {
+                BigDecimal discount = candidate.calculateDiscount(subtotal);
+                if (discount.compareTo(discountAmount) > 0) {
+                    voucherRule = candidate;
+                    discountAmount = discount;
+                }
+            }
         }
 
-        PricingBreakdown pricing = PricingBreakdown.of(subtotal, shippingFee, taxAmount, voucherCode, discountAmount);
+        PricingBreakdown pricing = PricingBreakdown.of(subtotal, shippingFee, taxAmount,
+                voucherRule == null ? null : voucherRule.code(), discountAmount);
         Quote quote = new Quote(
                 UUID.randomUUID(),
                 actor,
@@ -160,7 +159,7 @@ public class OrderService {
                 verifiedLocation.wardCode(),
                 shippingMethod,
                 paymentMethod,
-                clock.instant().plus(Duration.ofMinutes(10)),
+                now.plus(Duration.ofMinutes(10)),
                 List.copyOf(lines),
                 pricing.subtotal(),
                 pricing.shippingFee(),
@@ -172,11 +171,29 @@ public class OrderService {
                 selectedPacks,
                 cartProductDeductions);
 
-        orders.saveQuote(quote);
+        if (request.replacesQuoteId() != null) {
+            orders.supersedeDraft(request.replacesQuoteId(), actor, clock.instant());
+        }
+        QuoteRequest draftRequest = new QuoteRequest(cart.version(), request.shipping(), List.copyOf(selectedProducts.keySet()),
+                shippingMethod, voucherCode, paymentMethod, List.copyOf(selectedPacks.keySet()), selectedProducts, packQuantities);
+        orders.saveQuote(quote, draftRequest);
         log.info("Order quote created: quoteId={}, customerId={}, items={}, provinceCode={}, districtCode={}, shippingMethod={}, voucher={}, subtotal={}, discount={}, shipping={}, total={}",
                 quote.id(), actor, lines.size(), verifiedLocation.provinceCode(), verifiedLocation.districtCode(),
                 shippingMethod, pricing.voucherCode(), pricing.subtotal(), pricing.discountAmount(), pricing.shippingFee(), pricing.total());
         return quote;
+    }
+
+    @Transactional(readOnly = true)
+    public CheckoutDraft checkoutDraft(UUID actor, UUID quoteId) {
+        actors.requireCustomerForRead(actor);
+        return orders.checkoutDraft(quoteId, actor, clock.instant());
+    }
+
+    @Transactional(readOnly = true)
+    public CheckoutDraftPage listCheckoutDrafts(UUID actor, int page) {
+        actors.requireCustomerForRead(actor);
+        requireOrderPage(page);
+        return orders.listCheckoutDrafts(actor, page, clock.instant());
     }
 
     public Order place(UUID actor, String key, PlaceRequest request) {
@@ -198,7 +215,7 @@ public class OrderService {
         Quote quote = orders.lockQuote(request.quoteId(), actor);
         Instant now = clock.instant();
         if (!now.isBefore(quote.expiresAt())) {
-            throw OrderException.conflict("QUOTE_EXPIRED", "Bản xác nhận đơn hàng đã hết hạn. Vui lòng kiểm tra và xác nhận lại.");
+            throw OrderException.quoteExpired();
         }
         if (quote.items() == null || quote.items().isEmpty()) {
             throw OrderException.conflict("EMPTY_ORDER_ITEMS", "Đơn hàng không có sản phẩm nào được chọn.");
@@ -206,25 +223,18 @@ public class OrderService {
 
         Map<UUID, Integer> orderedSingles = verifyQuotedCartSelection(cart, quote);
 
-        // Revalidate every product in deterministic UUID order under FOR UPDATE lock
+        // Read and lock all selected stock rows in a consistent ID order before changing any stock.
         List<Line> sortedLines = sorted(quote.items());
+        Map<UUID, Integer> quantities = new LinkedHashMap<>();
+        sortedLines.forEach(line -> quantities.put(line.productId(), line.quantity()));
+        Map<UUID, OrderRepository.Stock> stocks = orders.lockStock(quantities);
         List<Line> latestLines = new ArrayList<>();
         List<Map<String, Object>> itemIssues = new ArrayList<>();
         List<Map<String, Object>> priceChanges = new ArrayList<>();
         for (Line quotedLine : sortedLines) {
-            OrderRepository.Stock liveStock;
-            try {
-                liveStock = orders.lockProduct(quotedLine.productId(), quotedLine.quantity());
-            } catch (OrderException missingEx) {
-                itemIssues.add(Map.of(
-                        "productId", quotedLine.productId(),
-                        "name", quotedLine.name(),
-                        "requestedQuantity", quotedLine.quantity(),
-                        "availableQuantity", 0,
-                        "reason", "PRODUCT_DELETED"));
-                continue;
-            }
-            Optional<Map<String, Object>> issue = inspectProductIssue(liveStock, quotedLine.quantity());
+            OrderRepository.Stock liveStock = stocks.get(quotedLine.productId());
+            Optional<Map<String, Object>> issue = inspectProductIssue(
+                    quotedLine.productId(), quotedLine.name(), liveStock, quotedLine.quantity());
             if (issue.isPresent()) {
                 itemIssues.add(issue.get());
                 continue;
@@ -304,7 +314,7 @@ public class OrderService {
                     actor, quote.id(), quote.voucherCode(), voucherInvalidReason.get());
             throw OrderException.conflict(
                     "VOUCHER_RECONFIRMATION_REQUIRED",
-                    voucherInvalidReason.get() + " Tổng tiền đã được tính lại không áp dụng mã giảm giá, vui lòng xác nhận lại.",
+                    voucherInvalidReason.get() + " Vui lòng kiểm tra và xác nhận lại tổng tiền.",
                     Map.of(
                             "reconfirmationRequired", true,
                             "invalidVoucherCode", quote.voucherCode(),
@@ -321,9 +331,7 @@ public class OrderService {
         }
 
         // Atomic inventory reservation across all ordered lines inside the single transaction
-        for (Line line : sortedLines) {
-            orders.reserve(line.productId(), line.quantity());
-        }
+        orders.reserveStock(quantities);
 
         Quote verifiedQuoteToPersist = new Quote(
                 quote.id(),
@@ -388,7 +396,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderSummaryPage listCustomerSummaries(UUID actor, int page) {
-        actors.require(actor, "CUSTOMER");
+        actors.requireCustomerForRead(actor);
         requireOrderPage(page);
         return orders.listCustomerSummaries(actor, page);
     }
@@ -463,7 +471,7 @@ public class OrderService {
         int delta = request.quantity() - existingLine.quantity();
         OrderRepository.Stock stock = orders.lockProduct(product, request.quantity());
         if (delta > 0) {
-            Optional<Map<String, Object>> issue = inspectProductIssue(stock, delta);
+            Optional<Map<String, Object>> issue = inspectProductIssue(product, existingLine.name(), stock, delta);
             issue.ifPresent(i -> throwIfAnyProductIssues(List.of(i)));
         }
         orders.reserve(product, delta);
@@ -699,9 +707,14 @@ public class OrderService {
         }
     }
 
-    private Optional<Map<String, Object>> inspectProductIssue(OrderRepository.Stock stock, int quantity) {
+    private Optional<Map<String, Object>> inspectProductIssue(UUID productId, String name,
+                                                              OrderRepository.Stock stock, int quantity) {
         if (stock == null || stock.line() == null) {
-            return Optional.of(Map.of("requestedQuantity", quantity, "availableQuantity", 0, "reason", "PRODUCT_DELETED"));
+            Map<String, Object> issue = new LinkedHashMap<>(Map.of(
+                    "productId", productId, "requestedQuantity", quantity,
+                    "availableQuantity", 0, "reason", "PRODUCT_DELETED"));
+            if (name != null) issue.put("name", name);
+            return Optional.of(issue);
         }
         if (!"ACTIVE".equalsIgnoreCase(stock.status())) {
             return Optional.of(Map.of(

@@ -40,10 +40,14 @@ public final class CategoryWarrantyPolicy {
         );
     }
 
-    public static short resolveWarrantyMonths(Short configuredMonths, Category category) {
+    public static short resolveWarrantyMonths(Short configuredMonths, String categorySlug) {
         if (configuredMonths != null && configuredMonths > 0) {
             return configuredMonths;
         }
-        return defaultMonthsForCategory(category == null ? null : category.getSlug());
+        return defaultMonthsForCategory(categorySlug);
+    }
+
+    public static short resolveWarrantyMonths(Short configuredMonths, Category category) {
+        return resolveWarrantyMonths(configuredMonths, category == null ? null : category.getSlug());
     }
 }
