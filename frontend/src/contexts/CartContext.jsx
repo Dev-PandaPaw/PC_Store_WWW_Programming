@@ -45,7 +45,7 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     if (!successNotice) return
-    const timer = setTimeout(() => setSuccessNotice(null), 3500)
+    const timer = setTimeout(() => setSuccessNotice(current => current === successNotice ? null : current), 3500)
     return () => clearTimeout(timer)
   }, [successNotice])
 
@@ -209,9 +209,7 @@ export function CartProvider({ children }) {
     addingLockRef.current = true
     setAddingIds(prev => (prev.includes(knownProduct.id) ? prev : [...prev, knownProduct.id]))
     setNotice('')
-    if (optimistic) {
-      setSuccessNotice({ productId: knownProduct.id, name: knownProduct.name, quantity, token: Symbol('cart.add.accepted') })
-    }
+    setSuccessNotice(null)
 
     return (async () => {
       const startedAt = performance.now()
@@ -250,16 +248,13 @@ export function CartProvider({ children }) {
         apply(data)
         setNotice('')
         setRetryableAdd(null)
-        if (!optimistic) {
-          setSuccessNotice({ productId: knownProduct.id, name: knownProduct.name, quantity, token: Symbol('cart.add.success') })
-        }
+        setSuccessNotice({ productId: knownProduct.id, name: knownProduct.name, quantity })
         return { success: true, operationId }
       } catch (error) {
         const message = messageFor(error)
         const availableFromError = error?.response?.data?.availableQuantity
         const remainingFromError = error?.response?.data?.remainingAddableQuantity
         if (current === generation.current) {
-          setSuccessNotice(null)
           settle()
           setCart(projectCart(cartRef.current, pending.current))
           if (typeof availableFromError === 'number') {
@@ -451,7 +446,7 @@ export function CartProvider({ children }) {
       mergeCart: () => mutate(cartApi.merge),
     }}>
       {children}
-      {cartPreviewProductId === null && successNotice && !notice && <div className="cart-notice cart-notice--success">
+      {cartPreviewProductId === null && successNotice && !adding && !notice && <div className="cart-notice cart-notice--success">
         <span className="cart-notice__icon"><Check size={16} strokeWidth={2.5} aria-hidden="true" /></span>
         <div className="cart-notice__content">
           <div className="cart-notice__message" role="status">
