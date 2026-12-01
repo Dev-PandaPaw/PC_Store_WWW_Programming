@@ -28,12 +28,24 @@ public final class OrderDtos {
     }
 
     public record Shipping(
-            @NotBlank @Size(min = 2, max = 100) String recipient,
-            @NotBlank @Pattern(regexp = "(?:0[35789][0-9]{8}|\\+84[35789][0-9]{8})") String phone,
-            @NotBlank @Size(max = 100) String province,
-            @NotBlank @Size(max = 100) String ward,
-            @NotBlank @Size(min = 5, max = 255) String addressLine,
-            @NotBlank @Size(max = 100) String district) {
+            @NotBlank(message = "Họ và tên người nhận không được để trống.")
+            @Size(min = 2, max = 100, message = "Họ tên người nhận phải từ 2 đến 100 ký tự.")
+            String recipient,
+            @NotBlank(message = "Số điện thoại nhận hàng không được để trống.")
+            @Pattern(regexp = "(?:0[35789][0-9]{8}|\\+84[35789][0-9]{8})", message = "Số điện thoại nhận hàng không đúng định dạng Việt Nam (ví dụ: 0912345678).")
+            String phone,
+            @NotBlank(message = "Tỉnh / thành phố không được để trống.")
+            @Size(max = 100, message = "Tên tỉnh / thành phố tối đa 100 ký tự.")
+            String province,
+            @NotBlank(message = "Phường / xã không được để trống.")
+            @Size(max = 100, message = "Tên phường / xã tối đa 100 ký tự.")
+            String ward,
+            @NotBlank(message = "Địa chỉ nhận hàng không được để trống.")
+            @Size(min = 2, max = 255, message = "Địa chỉ chi tiết (số nhà, tên đường) phải từ 2 đến 255 ký tự.")
+            String addressLine,
+            @NotBlank(message = "Quận / huyện không được để trống.")
+            @Size(max = 100, message = "Tên quận / huyện tối đa 100 ký tự.")
+            String district) {
 
         public Shipping(String recipient, String phone, String province, String ward, String addressLine) {
             this(recipient, phone, province, ward, addressLine, null);
@@ -337,7 +349,23 @@ public final class OrderDtos {
 
     public record History(String fromStatus, String toStatus, UUID actorId, String reason, Instant createdAt) { }
 
-    public record Account(UUID id, String name, String email, String phone, boolean phoneVerified, List<String> roles) { }
+    public record Account(
+            UUID id,
+            String name,
+            String email,
+            String phone,
+            boolean phoneVerified,
+            List<String> roles,
+            String recipientName,
+            String shippingPhone,
+            String province,
+            String district,
+            String ward,
+            String addressLine) {
+        public Account(UUID id, String name, String email, String phone, boolean phoneVerified, List<String> roles) {
+            this(id, name, email, phone, phoneVerified, roles, null, null, null, null, null, null);
+        }
+    }
 
     public record VoucherView(
             String code,

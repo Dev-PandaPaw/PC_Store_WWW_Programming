@@ -5,12 +5,24 @@ export const SELECTED_CART_STORAGE_KEY = 'pcstore:selectedCartIds'
 
 export function shippingFromCustomer(customer) {
   return {
-    recipient: customer?.fullName || customer?.name || '',
-    phone: customer?.phone || '',
-    province: '',
-    district: '',
-    ward: '',
-    addressLine: '',
+    recipient: customer?.recipientName || customer?.fullName || customer?.name || '',
+    phone: customer?.shippingPhone || customer?.phone || '',
+    province: customer?.province || '',
+    district: customer?.district || '',
+    ward: customer?.ward || '',
+    addressLine: customer?.addressLine || '',
+  }
+}
+
+export function shippingFromSavedAddress(address) {
+  if (!address) return shippingFromCustomer(null)
+  return {
+    recipient: address.recipientName || '',
+    phone: address.phone || '',
+    province: address.province || '',
+    district: address.district || '',
+    ward: address.ward || '',
+    addressLine: address.addressLine || '',
   }
 }
 
@@ -23,10 +35,15 @@ export function loginDestination(from, user) {
 // A late account response must never replace what the customer is typing.
 export function mergeCustomerShipping(shipping, customer, edited) {
   const latest = shippingFromCustomer(customer)
+  const pick = (key) => (edited.has(key) ? shipping[key] : (latest[key] || shipping[key]))
   return {
     ...shipping,
     recipient: edited.has('recipient') ? shipping.recipient : latest.recipient,
     phone: edited.has('phone') ? shipping.phone : latest.phone,
+    province: pick('province'),
+    district: pick('district'),
+    ward: pick('ward'),
+    addressLine: pick('addressLine'),
   }
 }
 

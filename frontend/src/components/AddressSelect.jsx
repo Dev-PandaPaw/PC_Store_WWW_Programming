@@ -2,17 +2,29 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
 import { filterAddresses, selectedAddress } from '../utils/addresses'
 
-export default function AddressSelect({ label, placeholder, options, value, onChange, disabled = false }) {
+export default function AddressSelect({ label, placeholder, options, value, onChange, disabled = false, required = true }) {
   const id = useId()
   const input = useRef(null)
+  const prevValue = useRef(value)
   const [query, setQuery] = useState(value)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const matches = filterAddresses(options, query === value ? '' : query)
-  useEffect(() => { if (value) setQuery(value) }, [value])
   useEffect(() => {
-    input.current?.setCustomValidity(value ? '' : `Vui lòng chọn ${label.toLowerCase()} từ danh sách.`)
-  }, [value, label])
+    if (value !== prevValue.current) {
+      prevValue.current = value
+      if (value || !open) setQuery(value || '')
+    }
+  }, [value, open])
+  useEffect(() => {
+    if (value) {
+      input.current?.setCustomValidity('')
+    } else if (required || (query && query.trim() !== '')) {
+      input.current?.setCustomValidity(`Vui lòng chọn ${label.toLowerCase()} từ danh sách.`)
+    } else {
+      input.current?.setCustomValidity('')
+    }
+  }, [value, query, label, required])
   useEffect(() => {
     if (active >= 0) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [active, id])
@@ -26,15 +38,20 @@ export default function AddressSelect({ label, placeholder, options, value, onCh
   return <div className="address-select" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }}>
-    <label htmlFor={id}>{label}<span aria-hidden="true"> *</span></label>
+    <label htmlFor={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>
     <div className="address-select__input">
       <input id={id} ref={input} role="combobox" aria-autocomplete="list" aria-expanded={open && !disabled}
         aria-controls={`${id}-list`} aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
-        autoComplete="off" placeholder={placeholder} value={query} required disabled={disabled}
+        autoComplete="off" placeholder={placeholder} value={query} required={required} disabled={disabled}
         onFocus={() => { setOpen(true); setActive(-1) }}
         onChange={event => {
-          setQuery(event.target.value); onChange(''); setOpen(true); setActive(-1)
-          event.target.setCustomValidity(`Vui lòng chọn ${label.toLowerCase()} từ danh sách.`)
+          const next = event.target.value
+          setQuery(next); onChange(''); setOpen(true); setActive(-1)
+          if (required || next.trim() !== '') {
+            event.target.setCustomValidity(`Vui lòng chọn ${label.toLowerCase()} từ danh sách.`)
+          } else {
+            event.target.setCustomValidity('')
+          }
         }}
         onBlur={event => {
           if (event.relatedTarget?.getAttribute('role') === 'option') return

@@ -104,8 +104,8 @@ public final class VietnamAddressRegistry {
         if (recipient.length() < 2 || recipient.length() > 100) {
             throw invalidAddress("recipient", "Họ tên người nhận phải từ 2 đến 100 ký tự.");
         }
-        if (street.length() < 5 || street.length() > 255) {
-            throw invalidAddress("addressLine", "Địa chỉ chi tiết (số nhà, tên đường) phải từ 5 đến 255 ký tự.");
+        if (street.length() < 2 || street.length() > 255) {
+            throw invalidAddress("addressLine", "Địa chỉ chi tiết (số nhà, tên đường) phải từ 2 đến 255 ký tự.");
         }
 
         ProvinceNode province = findProvince(shipping.province())

@@ -14,7 +14,8 @@ import OrderReference from '../components/OrderReference'
 import AddressSelect from '../components/AddressSelect'
 import provinces from '../data/vietnamDistricts.json'
 import wardsByDistrict from '../data/vietnamWards.json'
-import { selectedAddress, changeProvince, changeDistrict } from '../utils/addresses'
+import { selectedAddress, changeProvince, changeDistrict, formatFullAddress, canonicalizeShippingLocation } from '../utils/addresses'
+import { createAddress, fetchAddresses, updateAddress } from '../services/identity'
 import { orderApi, orderError, paymentMethodLabels, shippingMethodLabels } from '../services/orders'
 import { formatVND } from '../utils/cart'
 import {
@@ -28,6 +29,7 @@ import {
   mergeCustomerShipping,
   placeOrderWithTimeoutCheck,
   shippingFromCustomer,
+  shippingFromSavedAddress,
 } from '../utils/checkout'
 import '../styles/orders.css'
 
@@ -225,6 +227,12 @@ export default function CheckoutPage() {
   const [purchaseQuantities, setPurchaseQuantities] = useState(() => location.state?.selectedCartQuantities ?? {})
   const [invalidQuantityDrafts, setInvalidQuantityDrafts] = useState(() => new Set())
   const [shipping, setShipping] = useState(() => shippingFromCustomer(user))
+  const [savedAddresses, setSavedAddresses] = useState([])
+  const [selectedAddressId, setSelectedAddressId] = useState('')
+  const [addressFormVersion, setAddressFormVersion] = useState(0)
+  const [saveAddressOption, setSaveAddressOption] = useState('none')
+  const [saveAsDefault, setSaveAsDefault] = useState(false)
+  const [newAddressLabel, setNewAddressLabel] = useState('')
   const [shippingMethod, setShippingMethod] = useState('EXPRESS')
   const [shippingOptions, setShippingOptions] = useState(DEFAULT_SHIPPING_OPTIONS)
   const [voucherCode, setVoucherCode] = useState('')
@@ -270,15 +278,42 @@ export default function CheckoutPage() {
     setVoucherError('')
     setAvailableVouchers([])
     setReconfirmNotice('')
-    setShipping(shippingFromCustomer(user))
+    setSavedAddresses([])
+    setSelectedAddressId('')
+    setSaveAddressOption('none')
+    setSaveAsDefault(false)
+    setNewAddressLabel('')
+    setShipping(canonicalizeShippingLocation(shippingFromCustomer(user), provinces, wardsByDistrict))
+    setAddressFormVersion(v => v + 1)
     if (authLoading || (!user && !demo?.userId)) return
     setAccountLoading(true)
     orderApi.account()
       .then(({ data }) => {
-        if (active) setShipping(value => mergeCustomerShipping(value, data, edited.current))
+        if (!active) return
+        setShipping(value => canonicalizeShippingLocation(mergeCustomerShipping(value, data, edited.current), provinces, wardsByDistrict))
+        if (!edited.current.has('province')) {
+          setAddressFormVersion(v => v + 1)
+        }
       })
       .catch(err => { if (active) handleError(err) })
       .finally(() => { if (active) setAccountLoading(false) })
+
+    if (user?.id) {
+      fetchAddresses()
+        .then(list => {
+          if (!active) return
+          setSavedAddresses(list)
+          if (list.length > 0 && edited.current.size === 0) {
+            const preferred = list.find(a => a.isDefault) || list[0]
+            setSelectedAddressId(preferred.id)
+            setShipping(canonicalizeShippingLocation(shippingFromSavedAddress(preferred), provinces, wardsByDistrict))
+            setAddressFormVersion(v => v + 1)
+          } else if (list.length === 0) {
+            setSelectedAddressId('new')
+          }
+        })
+        .catch(() => { /* fallback to orderApi.account default fields */ })
+    }
 
     orderApi.vouchers()
       .then(({ data }) => { if (active && Array.isArray(data)) setAvailableVouchers(data) })
@@ -356,10 +391,18 @@ export default function CheckoutPage() {
   const remaining = quote ? Math.max(0, Math.ceil((new Date(quote.expiresAt).getTime() - now) / 1000)) : 0
 
   const requestServerQuote = useCallback(async ({ overrideVoucherCode = voucherCode, overrideCartVersion = cartVersion } = {}) => {
+    const normalizedShipping = {
+      recipient: String(shipping.recipient || '').trim(),
+      phone: String(shipping.phone || '').trim().replace(/[\s.-]+/g, ''),
+      province: String(shipping.province || '').trim(),
+      district: String(shipping.district || '').trim(),
+      ward: String(shipping.ward || '').trim(),
+      addressLine: String(shipping.addressLine || '').trim(),
+    }
     const payload = {
       cartVersion: overrideCartVersion,
       ...selectionPayload,
-      shipping,
+      shipping: normalizedShipping,
       shippingMethod,
       voucherCode: overrideVoucherCode.trim() || null,
       paymentMethod,
@@ -432,6 +475,46 @@ export default function CheckoutPage() {
     }
   }
 
+  const selectedSavedAddress = useMemo(
+    () => savedAddresses.find(a => a.id === selectedAddressId) || null,
+    [savedAddresses, selectedAddressId],
+  )
+
+  const hasEditedSavedAddress = useMemo(() => {
+    if (!selectedSavedAddress) return false
+    const base = shippingFromSavedAddress(selectedSavedAddress)
+    return ['recipient', 'phone', 'province', 'district', 'ward', 'addressLine']
+      .some(key => String(shipping[key] || '').trim() !== String(base[key] || '').trim())
+  }, [selectedSavedAddress, shipping])
+
+  const selectSavedAddress = addr => {
+    edited.current = new Set(['recipient', 'phone', 'province', 'district', 'ward', 'addressLine'])
+    setSelectedAddressId(addr.id)
+    setShipping(canonicalizeShippingLocation(shippingFromSavedAddress(addr), provinces, wardsByDistrict))
+    setAddressFormVersion(v => v + 1)
+    setSaveAddressOption('none')
+    setSaveAsDefault(false)
+    setError('')
+  }
+
+  const chooseNewAddress = () => {
+    edited.current = new Set(['recipient', 'phone', 'province', 'district', 'ward', 'addressLine'])
+    setSelectedAddressId('new')
+    setShipping({
+      recipient: user?.fullName || '',
+      phone: user?.phone || '',
+      province: '',
+      district: '',
+      ward: '',
+      addressLine: '',
+    })
+    setAddressFormVersion(v => v + 1)
+    setSaveAddressOption('none')
+    setSaveAsDefault(savedAddresses.length === 0)
+    setNewAddressLabel('')
+    setError('')
+  }
+
   const place = async () => {
     if (sending.current || !quote || !remaining) return
     sending.current = true
@@ -458,6 +541,33 @@ export default function CheckoutPage() {
         ? 'Kết nối bị gián đoạn nhưng đơn hàng đã được tạo thành công trước đó. Hệ thống không tạo thêm đơn trùng.'
         : '')
       try { sessionStorage.removeItem(SELECTED_CART_STORAGE_KEY) } catch { /* ignore */ }
+
+      if (user?.id && !recoveredFromTimeout && saveAddressOption !== 'none') {
+        const addressPayload = {
+          label: saveAddressOption === 'update' && selectedSavedAddress
+            ? selectedSavedAddress.label
+            : (newAddressLabel.trim() || null),
+          recipientName: shipping.recipient.trim(),
+          phone: shipping.phone.trim(),
+          province: shipping.province,
+          district: shipping.district,
+          ward: shipping.ward,
+          addressLine: shipping.addressLine.trim(),
+          isDefault: saveAddressOption === 'update' && selectedSavedAddress
+            ? Boolean(selectedSavedAddress.isDefault || saveAsDefault)
+            : Boolean(saveAsDefault),
+        }
+        try {
+          if (saveAddressOption === 'update' && selectedSavedAddress) {
+            await updateAddress(selectedSavedAddress.id, addressPayload)
+          } else if (saveAddressOption === 'create') {
+            await createAddress(addressPayload)
+          }
+        } catch {
+          /* Do not block order/payment flow if optional address-book persistence fails. */
+        }
+      }
+
       await refresh()
 
       if (order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID') {
@@ -612,46 +722,102 @@ export default function CheckoutPage() {
             <div className="checkout-subsection">
               <h3><MapPin size={17} aria-hidden="true" /> Người nhận và địa chỉ</h3>
               {accountLoading && !user && <p className="checkout-status" role="status">Đang lấy thông tin tài khoản…</p>}
+
+              {user?.id && savedAddresses.length > 0 && (
+                <div className="checkout-address-book">
+                  <div className="checkout-address-book__header">
+                    <span>Chọn từ sổ địa chỉ đã lưu (có thể chỉnh sửa trực tiếp bên dưới)</span>
+                  </div>
+                  <div className="checkout-address-book__grid" role="radiogroup" aria-label="Địa chỉ nhận hàng đã lưu">
+                    {savedAddresses.map(addr => {
+                      const active = selectedAddressId === addr.id
+                      return (
+                        <button
+                          key={addr.id}
+                          type="button"
+                          disabled={busy || authLoading}
+                          aria-pressed={active}
+                          onClick={() => selectSavedAddress(addr)}
+                          className={`checkout-address-card${active ? ' is-selected' : ''}`}
+                        >
+                          <div className="checkout-address-card__top">
+                            <strong>{addr.label || 'Địa chỉ giao hàng'}</strong>
+                            {addr.isDefault && <span className="checkout-address-card__badge">Mặc định</span>}
+                          </div>
+                          <span className="checkout-address-card__meta">
+                            {addr.recipientName} · {addr.phone}
+                          </span>
+                          <span className="checkout-address-card__detail">
+                            {formatFullAddress(canonicalizeShippingLocation(addr, provinces, wardsByDistrict))}
+                          </span>
+                        </button>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      disabled={busy || authLoading}
+                      aria-pressed={selectedAddressId === 'new'}
+                      onClick={chooseNewAddress}
+                      className={`checkout-address-card checkout-address-card--new${selectedAddressId === 'new' ? ' is-selected' : ''}`}
+                    >
+                      + Giao tới địa chỉ khác
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <fieldset disabled={busy || authLoading} className="checkout-fields">
                 {fields.map(([key, label, placeholder, maxLength, autoComplete]) => key === 'province' ? (
                   <AddressSelect
-                    key={`province:${customerIdentity}`}
+                    key={`province:${customerIdentity}:${addressFormVersion}`}
                     label={label}
                     placeholder="Gõ để tìm tỉnh / thành phố"
                     options={provinces}
                     value={shipping.province}
                     disabled={busy || authLoading}
-                    onChange={value => setShipping(previous => changeProvince(previous, value))}
+                    onChange={value => {
+                      edited.current.add('province')
+                      edited.current.add('district')
+                      edited.current.add('ward')
+                      setShipping(previous => changeProvince(previous, value))
+                    }}
                   />
                 ) : key === 'district' ? (
                   <AddressSelect
-                    key={`district:${customerIdentity}:${shipping.province}`}
+                    key={`district:${customerIdentity}:${addressFormVersion}:${shipping.province}`}
                     label={label}
                     placeholder={province ? 'Gõ để tìm quận / huyện' : placeholder}
                     options={districts}
                     value={shipping.district}
                     disabled={!province || busy || authLoading}
-                    onChange={value => setShipping(previous => changeDistrict(previous, value))}
+                    onChange={value => {
+                      edited.current.add('district')
+                      edited.current.add('ward')
+                      setShipping(previous => changeDistrict(previous, value))
+                    }}
                   />
                 ) : key === 'ward' && wards.length > 0 ? (
                   <AddressSelect
-                    key={`ward:${customerIdentity}:${shipping.province}:${shipping.district}`}
+                    key={`ward:${customerIdentity}:${addressFormVersion}:${shipping.province}:${shipping.district}`}
                     label={label}
                     placeholder="Gõ để tìm phường / xã"
                     options={wards}
                     value={shipping.ward}
                     disabled={!selectedDistrict || busy || authLoading}
-                    onChange={value => setShipping(previous => ({ ...previous, ward: value }))}
+                    onChange={value => {
+                      edited.current.add('ward')
+                      setShipping(previous => ({ ...previous, ward: value }))
+                    }}
                   />
                 ) : key === 'ward' && !selectedDistrict ? (
                   <AddressSelect
-                    key={`ward-empty:${customerIdentity}:${shipping.province}`}
+                    key={`ward-empty:${customerIdentity}:${addressFormVersion}:${shipping.province}`}
                     label={label}
                     placeholder="Chọn quận / huyện trước"
                     options={[]}
                     value=""
                     disabled
-                    onChange={() => {}}
+                    onChange={() => { }}
                   />
                 ) : (
                   <label key={key} className={key === 'addressLine' ? 'checkout-field--wide' : ''}>
@@ -659,7 +825,7 @@ export default function CheckoutPage() {
                     <input
                       required
                       maxLength={maxLength}
-                      minLength={key === 'addressLine' ? 5 : key === 'recipient' ? 2 : undefined}
+                      minLength={key === 'addressLine' || key === 'recipient' ? 2 : undefined}
                       type={key === 'phone' ? 'tel' : 'text'}
                       autoComplete={autoComplete}
                       placeholder={placeholder}
@@ -672,6 +838,76 @@ export default function CheckoutPage() {
                   </label>
                 ))}
               </fieldset>
+
+              {user?.id && (
+                (selectedSavedAddress && hasEditedSavedAddress) || !selectedSavedAddress || selectedAddressId === 'new'
+              ) && (
+                  <div className="checkout-address-save-row">
+                    {selectedSavedAddress && hasEditedSavedAddress ? (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={saveAddressOption === 'update'}
+                            disabled={busy}
+                            onChange={e => setSaveAddressOption(e.target.checked ? 'update' : 'none')}
+                          />
+                          Cập nhật thay đổi vào "{selectedSavedAddress.label || 'địa chỉ đã chọn'}"
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={saveAddressOption === 'create'}
+                            disabled={busy}
+                            onChange={e => setSaveAddressOption(e.target.checked ? 'create' : 'none')}
+                          />
+                          Lưu thành địa chỉ mới
+                        </label>
+                      </>
+                    ) : (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={saveAddressOption === 'create'}
+                          disabled={busy}
+                          onChange={e => setSaveAddressOption(e.target.checked ? 'create' : 'none')}
+                        />
+                        Lưu địa chỉ này vào sổ địa chỉ của tôi
+                      </label>
+                    )}
+
+                    {saveAddressOption === 'create' && (
+                      <>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          placeholder="Tên gợi nhớ (VD: Nhà riêng, Công ty)"
+                          value={newAddressLabel}
+                          disabled={busy}
+                          onChange={e => setNewAddressLabel(e.target.value)}
+                          style={{
+                            flex: '1 1 200px',
+                            minWidth: 0,
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '13px',
+                            background: '#ffffff',
+                          }}
+                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={saveAsDefault}
+                            disabled={busy}
+                            onChange={e => setSaveAsDefault(e.target.checked)}
+                          />
+                          Đặt làm địa chỉ mặc định
+                        </label>
+                      </>
+                    )}
+                  </div>
+                )}
             </div>
 
             <div className="checkout-subsection">

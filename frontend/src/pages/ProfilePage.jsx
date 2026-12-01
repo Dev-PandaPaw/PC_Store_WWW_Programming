@@ -1,16 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/authContextStore'
+import AddressSelect from '../components/AddressSelect'
 import provinces from '../data/vietnamDistricts.json'
-import { selectedAddress } from '../utils/addresses'
+import wardsByDistrict from '../data/vietnamWards.json'
+import {
+  changeDistrict,
+  changeProvince,
+  formatFullAddress,
+  resolveWardName,
+  selectedAddress,
+} from '../utils/addresses'
 import {
   changeAccountPassword,
+  createAddress,
+  deleteAddress,
   extractIdentityError,
+  fetchAddresses,
   fetchProfile,
   saveProfile,
   sendEmailOtp,
+  setDefaultAddress,
+  updateAddress,
   verifyEmailOtp,
 } from '../services/identity'
+import '../styles/orders.css'
 
 const sectionCardStyle = {
   background: 'var(--pc-surface, #ffffff)',
@@ -74,6 +88,26 @@ export default function ProfilePage() {
   const [profileMsg, setProfileMsg] = useState(null)
   const [savingProfile, setSavingProfile] = useState(false)
 
+  // Sổ địa chỉ nhận hàng đã lưu
+  const emptyAddressForm = {
+    label: '',
+    recipientName: '',
+    phone: '',
+    province: '',
+    district: '',
+    ward: '',
+    addressLine: '',
+    isDefault: false,
+  }
+  const [addresses, setAddresses] = useState([])
+  const [loadingAddresses, setLoadingAddresses] = useState(true)
+  const [addressMsg, setAddressMsg] = useState(null)
+  const [addressFormOpen, setAddressFormOpen] = useState(false)
+  const [editingAddressId, setEditingAddressId] = useState(null)
+  const [addressForm, setAddressForm] = useState(emptyAddressForm)
+  const [addressBusy, setAddressBusy] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+
   // Xác minh email OTP
   const [otpBoxOpen, setOtpBoxOpen] = useState(false)
   const [emailOtp, setEmailOtp] = useState('')
@@ -97,33 +131,65 @@ export default function ProfilePage() {
     }
   }, [])
 
+  const applyProfileData = (data) => {
+    const provObj = selectedAddress(provinces, data.province)
+    const distObj = provObj ? selectedAddress(provObj.districts || [], data.district) : undefined
+    const distWards = distObj ? (wardsByDistrict[distObj.code] || []) : []
+    const resolvedWard = distObj ? (resolveWardName(distWards, data.ward) || data.ward || '') : (data.ward || '')
+    setProfile({
+      fullName: data.fullName || '',
+      email: data.email || '',
+      emailVerified: Boolean(data.emailVerified),
+      phone: data.phone || '',
+      recipientName: data.recipientName || '',
+      province: provObj?.name || data.province || '',
+      district: distObj?.name || data.district || '',
+      ward: resolvedWard,
+      addressLine: data.addressLine || '',
+      roles: data.roles || [],
+    })
+    if (updateCachedUser) {
+      updateCachedUser({
+        ...data,
+        province: provObj?.name || data.province || '',
+        district: distObj?.name || data.district || '',
+        ward: resolvedWard,
+      })
+    }
+  }
+
+  const loadAddresses = async () => {
+    setLoadingAddresses(true)
+    try {
+      const list = await fetchAddresses()
+      setAddresses(list)
+    } catch {
+      /* optional initial fetch handled gracefully */
+    } finally {
+      setLoadingAddresses(false)
+    }
+  }
+
   useEffect(() => {
     let active = true
     setLoadingProfile(true)
-    fetchProfile()
-      .then((data) => {
+    Promise.allSettled([fetchProfile(), fetchAddresses()])
+      .then(([profileRes, addressesRes]) => {
         if (!active) return
-        setProfile({
-          fullName: data.fullName || '',
-          email: data.email || '',
-          emailVerified: Boolean(data.emailVerified),
-          phone: data.phone || '',
-          recipientName: data.recipientName || '',
-          province: data.province || '',
-          district: data.district || '',
-          ward: data.ward || '',
-          addressLine: data.addressLine || '',
-          roles: data.roles || [],
-        })
-        if (updateCachedUser) updateCachedUser(data)
-      })
-      .catch((err) => {
-        if (active) {
-          setProfileMsg({ type: 'error', text: extractIdentityError(err, 'Không tải được thông tin hồ sơ.') })
+        if (profileRes.status === 'fulfilled') {
+          applyProfileData(profileRes.value)
+        } else {
+          setProfileMsg({ type: 'error', text: extractIdentityError(profileRes.reason, 'Không tải được thông tin hồ sơ.') })
+        }
+        if (addressesRes.status === 'fulfilled') {
+          setAddresses(addressesRes.value)
         }
       })
       .finally(() => {
-        if (active) setLoadingProfile(false)
+        if (active) {
+          setLoadingProfile(false)
+          setLoadingAddresses(false)
+        }
       })
     return () => {
       active = false
@@ -143,6 +209,126 @@ export default function ProfilePage() {
     [profile.province]
   )
   const districtOptions = selectedProvinceObj?.districts || []
+  const selectedDistrictObj = useMemo(
+    () => (selectedProvinceObj ? selectedAddress(districtOptions, profile.district) : undefined),
+    [selectedProvinceObj, districtOptions, profile.district]
+  )
+  const wardOptions = selectedDistrictObj ? (wardsByDistrict[selectedDistrictObj.code] || []) : []
+  const hasAnyProfileAddress = Boolean(
+    profile.province || profile.district || profile.ward || (profile.addressLine && profile.addressLine.trim())
+  )
+
+  const formProvinceObj = useMemo(
+    () => selectedAddress(provinces, addressForm.province),
+    [addressForm.province]
+  )
+  const formDistrictOptions = formProvinceObj?.districts || []
+  const formDistrictObj = useMemo(
+    () => (formProvinceObj ? selectedAddress(formDistrictOptions, addressForm.district) : undefined),
+    [formProvinceObj, formDistrictOptions, addressForm.district]
+  )
+  const formWardOptions = formDistrictObj ? (wardsByDistrict[formDistrictObj.code] || []) : []
+
+  const syncAfterAddressChange = async (msg) => {
+    const [freshAddresses, freshProfile] = await Promise.all([fetchAddresses(), fetchProfile()])
+    setAddresses(freshAddresses)
+    applyProfileData(freshProfile)
+    if (msg) setAddressMsg({ type: 'success', text: msg })
+  }
+
+  const openCreateAddress = () => {
+    setAddressMsg(null)
+    setEditingAddressId(null)
+    setAddressForm({
+      ...emptyAddressForm,
+      recipientName: profile.recipientName || profile.fullName || '',
+      phone: profile.phone || '',
+      isDefault: addresses.length === 0,
+    })
+    setAddressFormOpen(true)
+  }
+
+  const openEditAddress = (addr) => {
+    setAddressMsg(null)
+    setEditingAddressId(addr.id)
+    setAddressForm({
+      label: addr.label || '',
+      recipientName: addr.recipientName || '',
+      phone: addr.phone || '',
+      province: addr.province || '',
+      district: addr.district || '',
+      ward: addr.ward || '',
+      addressLine: addr.addressLine || '',
+      isDefault: Boolean(addr.isDefault),
+    })
+    setAddressFormOpen(true)
+  }
+
+  const handleSaveAddressBook = async (e) => {
+    e.preventDefault()
+    if (addressBusy) return
+    setAddressMsg(null)
+    setAddressBusy(true)
+    try {
+      const payload = {
+        label: addressForm.label.trim() || null,
+        recipientName: addressForm.recipientName.trim(),
+        phone: addressForm.phone.trim(),
+        province: addressForm.province,
+        district: addressForm.district,
+        ward: addressForm.ward.trim(),
+        addressLine: addressForm.addressLine.trim(),
+        isDefault: Boolean(addressForm.isDefault),
+      }
+      if (editingAddressId) {
+        await updateAddress(editingAddressId, payload)
+        await syncAfterAddressChange('Đã cập nhật địa chỉ nhận hàng.')
+      } else {
+        await createAddress(payload)
+        await syncAfterAddressChange('Đã thêm địa chỉ nhận hàng mới.')
+      }
+      setAddressFormOpen(false)
+      setEditingAddressId(null)
+      setAddressForm(emptyAddressForm)
+    } catch (err) {
+      setAddressMsg({ type: 'error', text: extractIdentityError(err, 'Không thể lưu địa chỉ nhận hàng.') })
+    } finally {
+      setAddressBusy(false)
+    }
+  }
+
+  const handleSetDefaultAddress = async (addrId) => {
+    if (addressBusy) return
+    setAddressMsg(null)
+    setAddressBusy(true)
+    try {
+      await setDefaultAddress(addrId)
+      await syncAfterAddressChange('Đã đặt làm địa chỉ nhận hàng mặc định.')
+    } catch (err) {
+      setAddressMsg({ type: 'error', text: extractIdentityError(err, 'Không thể đổi địa chỉ mặc định.') })
+    } finally {
+      setAddressBusy(false)
+    }
+  }
+
+  const handleDeleteAddress = async (addrId) => {
+    if (addressBusy) return
+    setAddressMsg(null)
+    setAddressBusy(true)
+    try {
+      await deleteAddress(addrId)
+      setConfirmDeleteId(null)
+      if (editingAddressId === addrId) {
+        setAddressFormOpen(false)
+        setEditingAddressId(null)
+      }
+      await syncAfterAddressChange('Đã xóa địa chỉ khỏi sổ địa chỉ.')
+    } catch (err) {
+      setAddressMsg({ type: 'error', text: extractIdentityError(err, 'Không thể xóa địa chỉ.') })
+    } finally {
+      setAddressBusy(false)
+    }
+  }
 
   const handleSaveProfile = async (e) => {
     e.preventDefault()
@@ -161,18 +347,8 @@ export default function ProfilePage() {
         addressLine: profile.addressLine.trim() || null,
       })
 
-      setProfile((prev) => ({
-        ...prev,
-        fullName: updated.fullName || '',
-        emailVerified: Boolean(updated.emailVerified),
-        phone: updated.phone || '',
-        recipientName: updated.recipientName || '',
-        province: updated.province || '',
-        district: updated.district || '',
-        ward: updated.ward || '',
-        addressLine: updated.addressLine || '',
-      }))
-      if (updateCachedUser) updateCachedUser(updated)
+      applyProfileData(updated)
+      await loadAddresses()
 
       setProfileMsg({ type: 'success', text: 'Cập nhật hồ sơ và địa chỉ nhận hàng mặc định thành công.' })
     } catch (err) {
@@ -436,68 +612,60 @@ export default function ProfilePage() {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="profile-province" style={labelStyle}>
-                    Tỉnh / Thành phố
-                  </label>
-                  <select
-                    id="profile-province"
+                <div className="profile-address-fields">
+                  <AddressSelect
+                    key="profile-province"
+                    label="Tỉnh / Thành phố"
+                    placeholder="Gõ để tìm Tỉnh / Thành phố"
+                    options={provinces}
                     value={profile.province}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        province: e.target.value,
-                        district: '',
-                      }))
-                    }
-                    style={inputStyle}
-                  >
-                    <option value="">-- Chọn Tỉnh / Thành phố --</option>
-                    {provinces.map((item) => (
-                      <option key={item.code} value={item.name}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="profile-district" style={labelStyle}>
-                    Quận / Huyện
-                  </label>
-                  <select
-                    id="profile-district"
-                    value={profile.district}
-                    disabled={!profile.province}
-                    onChange={(e) => setProfile((p) => ({ ...p, district: e.target.value }))}
-                    style={{
-                      ...inputStyle,
-                      background: !profile.province ? '#f8fafc' : '#ffffff',
-                    }}
-                  >
-                    <option value="">-- Chọn Quận / Huyện --</option>
-                    {districtOptions.map((item) => (
-                      <option key={item.code} value={item.name}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="profile-ward" style={labelStyle}>
-                    Phường / Xã
-                  </label>
-                  <input
-                    id="profile-ward"
-                    type="text"
-                    maxLength={100}
-                    placeholder="Ví dụ: Phường Bến Nghé"
-                    value={profile.ward}
-                    onChange={(e) => setProfile((p) => ({ ...p, ward: e.target.value }))}
-                    style={inputStyle}
+                    required={hasAnyProfileAddress}
+                    onChange={(value) => setProfile((p) => changeProvince(p, value))}
                   />
                 </div>
+
+                <div className="profile-address-fields">
+                  <AddressSelect
+                    key={`profile-district:${profile.province}`}
+                    label="Quận / Huyện"
+                    placeholder={selectedProvinceObj ? 'Gõ để tìm Quận / Huyện' : 'Chọn Tỉnh / Thành phố trước'}
+                    options={districtOptions}
+                    value={profile.district}
+                    disabled={!selectedProvinceObj}
+                    required={hasAnyProfileAddress}
+                    onChange={(value) => setProfile((p) => changeDistrict(p, value))}
+                  />
+                </div>
+
+                {wardOptions.length > 0 || !selectedDistrictObj ? (
+                  <div className="profile-address-fields">
+                    <AddressSelect
+                      key={`profile-ward:${profile.province}:${profile.district}`}
+                      label="Phường / Xã"
+                      placeholder={selectedDistrictObj ? 'Gõ để tìm Phường / Xã' : 'Chọn Quận / Huyện trước'}
+                      options={wardOptions}
+                      value={profile.ward}
+                      disabled={!selectedDistrictObj}
+                      required={hasAnyProfileAddress}
+                      onChange={(value) => setProfile((p) => ({ ...p, ward: value }))}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="profile-ward" style={labelStyle}>
+                      Phường / Xã
+                    </label>
+                    <input
+                      id="profile-ward"
+                      type="text"
+                      maxLength={100}
+                      placeholder="Nhập Phường / Xã"
+                      value={profile.ward}
+                      onChange={(e) => setProfile((p) => ({ ...p, ward: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label htmlFor="profile-address-line" style={labelStyle}>
@@ -638,7 +806,420 @@ export default function ProfilePage() {
           )}
         </section>
 
-        {/* KHỐI 2: ĐỔI MẬT KHẨU */}
+        {/* KHỐI 2: SỔ ĐỊA CHỈ NHẬN HÀNG ĐÃ LƯU */}
+        <section style={sectionCardStyle}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+              marginBottom: '1.1rem',
+              paddingBottom: '0.85rem',
+              borderBottom: '1px solid #e2e8f0',
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+                Sổ địa chỉ nhận hàng
+              </h2>
+              <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                Lưu nhiều địa chỉ (Nhà riêng, Công ty...) để chọn nhanh hoặc chỉnh sửa khi đặt hàng.
+              </p>
+            </div>
+            {!addressFormOpen && (
+              <button
+                type="button"
+                onClick={openCreateAddress}
+                style={{
+                  padding: '0.52rem 0.95rem',
+                  borderRadius: '6px',
+                  border: '1px solid #2563eb',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontWeight: 600,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                }}
+              >
+                + Thêm địa chỉ mới
+              </button>
+            )}
+          </div>
+
+          {addressMsg && (
+            <div
+              role={addressMsg.type === 'error' ? 'alert' : 'status'}
+              style={{
+                background: addressMsg.type === 'error' ? '#fef2f2' : '#f0fdf4',
+                border: `1px solid ${addressMsg.type === 'error' ? '#fecaca' : '#bbf7d0'}`,
+                color: addressMsg.type === 'error' ? '#b91c1c' : '#166534',
+                padding: '0.65rem 0.85rem',
+                borderRadius: '6px',
+                marginBottom: '1rem',
+                fontSize: '0.85rem',
+              }}
+            >
+              {addressMsg.text}
+            </div>
+          )}
+
+          {addressFormOpen && (
+            <form
+              onSubmit={handleSaveAddressBook}
+              style={{
+                marginBottom: '1.25rem',
+                padding: '1.15rem',
+                borderRadius: '8px',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.9rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: '0.95rem', color: '#0f172a' }}>
+                  {editingAddressId ? 'Chỉnh sửa địa chỉ nhận hàng' : 'Thêm địa chỉ nhận hàng mới'}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddressFormOpen(false)
+                    setEditingAddressId(null)
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  Đóng
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
+                <div>
+                  <label htmlFor="addr-label" style={labelStyle}>
+                    Tên gợi nhớ
+                  </label>
+                  <input
+                    id="addr-label"
+                    type="text"
+                    maxLength={60}
+                    placeholder="VD: Nhà riêng, Văn phòng"
+                    value={addressForm.label}
+                    onChange={(e) => setAddressForm((f) => ({ ...f, label: e.target.value }))}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="addr-recipient" style={labelStyle}>
+                    Tên người nhận *
+                  </label>
+                  <input
+                    id="addr-recipient"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={addressForm.recipientName}
+                    onChange={(e) => setAddressForm((f) => ({ ...f, recipientName: e.target.value }))}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="addr-phone" style={labelStyle}>
+                    Số điện thoại nhận hàng *
+                  </label>
+                  <input
+                    id="addr-phone"
+                    type="tel"
+                    required
+                    maxLength={20}
+                    placeholder="0912345678"
+                    value={addressForm.phone}
+                    onChange={(e) => setAddressForm((f) => ({ ...f, phone: e.target.value }))}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div className="profile-address-fields">
+                  <AddressSelect
+                    key="addr-form-province"
+                    label="Tỉnh / Thành phố"
+                    placeholder="Gõ để tìm Tỉnh / Thành phố"
+                    options={provinces}
+                    value={addressForm.province}
+                    required
+                    onChange={(value) => setAddressForm((f) => changeProvince(f, value))}
+                  />
+                </div>
+
+                <div className="profile-address-fields">
+                  <AddressSelect
+                    key={`addr-form-district:${addressForm.province}`}
+                    label="Quận / Huyện"
+                    placeholder={formProvinceObj ? 'Gõ để tìm Quận / Huyện' : 'Chọn Tỉnh / Thành phố trước'}
+                    options={formDistrictOptions}
+                    value={addressForm.district}
+                    disabled={!formProvinceObj}
+                    required
+                    onChange={(value) => setAddressForm((f) => changeDistrict(f, value))}
+                  />
+                </div>
+
+                {formWardOptions.length > 0 || !formDistrictObj ? (
+                  <div className="profile-address-fields">
+                    <AddressSelect
+                      key={`addr-form-ward:${addressForm.province}:${addressForm.district}`}
+                      label="Phường / Xã"
+                      placeholder={formDistrictObj ? 'Gõ để tìm Phường / Xã' : 'Chọn Quận / Huyện trước'}
+                      options={formWardOptions}
+                      value={addressForm.ward}
+                      disabled={!formDistrictObj}
+                      required
+                      onChange={(value) => setAddressForm((f) => ({ ...f, ward: value }))}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="addr-ward" style={labelStyle}>
+                      Phường / Xã *
+                    </label>
+                    <input
+                      id="addr-ward"
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={addressForm.ward}
+                      onChange={(e) => setAddressForm((f) => ({ ...f, ward: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                )}
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label htmlFor="addr-line" style={labelStyle}>
+                    Số nhà, tên đường *
+                  </label>
+                  <input
+                    id="addr-line"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={255}
+                    placeholder="Số nhà, đường, tòa nhà..."
+                    value={addressForm.addressLine}
+                    onChange={(e) => setAddressForm((f) => ({ ...f, addressLine: e.target.value }))}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontSize: '0.86rem',
+                  color: '#334155',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={addressForm.isDefault}
+                  onChange={(e) => setAddressForm((f) => ({ ...f, isDefault: e.target.checked }))}
+                />
+                Đặt làm địa chỉ nhận hàng mặc định
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddressFormOpen(false)
+                    setEditingAddressId(null)
+                  }}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#475569',
+                    fontWeight: 600,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Hủy
+                </button>
+                <button type="submit" disabled={addressBusy} style={primaryBtnStyle(addressBusy)}>
+                  {addressBusy ? 'Đang lưu...' : editingAddressId ? 'Cập nhật địa chỉ' : 'Lưu địa chỉ'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {loadingAddresses ? (
+            <p style={{ color: '#64748b', fontSize: '0.88rem', margin: 0 }}>Đang tải sổ địa chỉ...</p>
+          ) : addresses.length === 0 ? (
+            <p style={{ color: '#64748b', fontSize: '0.88rem', margin: 0 }}>
+              Bạn chưa có địa chỉ đã lưu nào. Hãy bấm <strong>+ Thêm địa chỉ mới</strong> hoặc điền đầy đủ địa chỉ mặc định ở trên rồi bấm Lưu.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {addresses.map((addr) => (
+                <div
+                  key={addr.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                    padding: '0.95rem 1.05rem',
+                    borderRadius: '8px',
+                    border: addr.isDefault ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                    background: addr.isDefault ? '#f8fbff' : '#ffffff',
+                  }}
+                >
+                  <div style={{ flex: '1 1 280px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.25rem' }}>
+                      <strong style={{ fontSize: '0.92rem', color: '#0f172a' }}>
+                        {addr.label || 'Địa chỉ giao hàng'}
+                      </strong>
+                      {addr.isDefault && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '999px',
+                            background: '#dcfce7',
+                            color: '#166534',
+                          }}
+                        >
+                          Mặc định
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.86rem', color: '#334155', fontWeight: 600 }}>
+                      {addr.recipientName} · {addr.phone}
+                    </div>
+                    <div style={{ fontSize: '0.84rem', color: '#64748b', marginTop: '0.2rem' }}>
+                      {formatFullAddress(addr)}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    {!addr.isDefault && (
+                      <button
+                        type="button"
+                        disabled={addressBusy}
+                        onClick={() => handleSetDefaultAddress(addr.id)}
+                        style={{
+                          padding: '0.4rem 0.72rem',
+                          borderRadius: '6px',
+                          border: '1px solid #2563eb',
+                          background: '#ffffff',
+                          color: '#2563eb',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Đặt mặc định
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={addressBusy}
+                      onClick={() => openEditAddress(addr)}
+                      style={{
+                        padding: '0.4rem 0.72rem',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#334155',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Sửa
+                    </button>
+                    {confirmDeleteId === addr.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={addressBusy}
+                          onClick={() => handleDeleteAddress(addr.id)}
+                          style={{
+                            padding: '0.4rem 0.72rem',
+                            borderRadius: '6px',
+                            border: '1px solid #dc2626',
+                            background: '#dc2626',
+                            color: '#ffffff',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Xác nhận xóa
+                        </button>
+                        <button
+                          type="button"
+                          disabled={addressBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          style={{
+                            padding: '0.4rem 0.6rem',
+                            borderRadius: '6px',
+                            border: '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            color: '#64748b',
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={addressBusy}
+                        onClick={() => setConfirmDeleteId(addr.id)}
+                        style={{
+                          padding: '0.4rem 0.72rem',
+                          borderRadius: '6px',
+                          border: '1px solid #fecaca',
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Xóa
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* KHỐI 3: ĐỔI MẬT KHẨU */}
         <section style={sectionCardStyle}>
           <h2
             style={{

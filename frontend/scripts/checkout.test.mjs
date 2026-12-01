@@ -12,9 +12,10 @@ import {
   placeOrderWithTimeoutCheck,
   resolveSelectedCartItems,
   shippingFromCustomer,
+  shippingFromSavedAddress,
   shortOrderCode,
 } from '../src/utils/checkout.js'
-import { filterAddresses, selectedAddress, changeProvince, changeDistrict } from '../src/utils/addresses.js'
+import { canonicalizeShippingLocation, filterAddresses, resolveWardName, selectedAddress, changeProvince, changeDistrict } from '../src/utils/addresses.js'
 import { readFileSync } from 'node:fs'
 
 const provinces = JSON.parse(readFileSync(new URL('../src/data/vietnamDistricts.json', import.meta.url), 'utf8'))
@@ -269,4 +270,75 @@ test('ward list comes from the official district code and blocks unselected ward
   assert.equal(administrativeAddressError({ province: hcm, district: district1, ward: district1Wards[0], wards: district1Wards }), '')
   assert.match(administrativeAddressError({ province: hcm, district: undefined, ward: undefined, wards: [] }), /quận/i)
   assert.match(administrativeAddressError({ province: undefined }), /tỉnh/i)
+})
+
+test('saved default address and legacy ward resolution populate checkout shipping cleanly', () => {
+  const wards = JSON.parse(readFileSync(new URL('../src/data/vietnamWards.json', import.meta.url), 'utf8'))
+  const hcm = selectedAddress(provinces, 'Thành phố Hồ Chí Minh')
+  const binhThanh = selectedAddress(hcm.districts, 'Quận Bình Thạnh')
+  const binhThanhWards = wards[binhThanh.code]
+
+  assert.equal(resolveWardName(binhThanhWards, '12'), 'Phường 12')
+  assert.equal(resolveWardName(binhThanhWards, 'Phường 12'), 'Phường 12')
+
+  const fromAccount = shippingFromCustomer({
+    name: 'Huỳnh Đoàn Nhân',
+    recipientName: 'Nhân Nhận Hàng',
+    phone: '0913407875',
+    shippingPhone: '0988777666',
+    province: 'Thành phố Hồ Chí Minh',
+    district: 'Quận Bình Thạnh',
+    ward: 'Phường 12',
+    addressLine: '5/12 Nơ Trang Long',
+  })
+  assert.deepEqual(fromAccount, {
+    recipient: 'Nhân Nhận Hàng',
+    phone: '0988777666',
+    province: 'Thành phố Hồ Chí Minh',
+    district: 'Quận Bình Thạnh',
+    ward: 'Phường 12',
+    addressLine: '5/12 Nơ Trang Long',
+  })
+
+  const merged = mergeCustomerShipping(
+    { recipient: 'Người khác', phone: '', province: '', district: '', ward: '', addressLine: '' },
+    {
+      recipientName: 'Mặc định',
+      shippingPhone: '0913407875',
+      province: 'Thành phố Hồ Chí Minh',
+      district: 'Quận Bình Thạnh',
+      ward: 'Phường 12',
+      addressLine: '5/12 Nơ Trang Long',
+    },
+    new Set(['recipient'])
+  )
+  assert.equal(merged.recipient, 'Người khác')
+  assert.equal(merged.phone, '0913407875')
+  assert.equal(merged.province, 'Thành phố Hồ Chí Minh')
+  assert.equal(merged.ward, 'Phường 12')
+  assert.equal(merged.addressLine, '5/12 Nơ Trang Long')
+
+  const fromSaved = shippingFromSavedAddress({
+    id: 'addr-1',
+    label: 'Văn phòng',
+    recipientName: 'Công ty PixelCore',
+    phone: '0901234567',
+    province: 'Thành phố Hồ Chí Minh',
+    district: 'Quận 1',
+    ward: 'Phường Bến Nghé',
+    addressLine: '12 Nguyễn Huệ',
+    isDefault: false,
+  })
+  assert.equal(fromSaved.recipient, 'Công ty PixelCore')
+  assert.equal(fromSaved.ward, 'Phường Bến Nghé')
+  assert.equal(fromSaved.addressLine, '12 Nguyễn Huệ')
+
+  const canonical = canonicalizeShippingLocation(
+    { recipient: 'Nhân', phone: '0913407875', province: 'TP. Hồ Chí Minh', district: 'Bình Thạnh', ward: '12', addressLine: '5/12' },
+    provinces,
+    { [binhThanh.code]: binhThanhWards }
+  )
+  assert.equal(canonical.province, 'Thành phố Hồ Chí Minh')
+  assert.equal(canonical.district, 'Quận Bình Thạnh')
+  assert.equal(canonical.ward, 'Phường 12')
 })

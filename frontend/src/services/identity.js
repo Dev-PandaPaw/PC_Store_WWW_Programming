@@ -49,6 +49,34 @@ export async function saveProfile(payload) {
   return data
 }
 
+export async function fetchAddresses() {
+  const { data } = await http.get('/account/addresses')
+  return Array.isArray(data) ? data : []
+}
+
+export async function createAddress(payload) {
+  await ensureCsrfToken()
+  const { data } = await http.post('/account/addresses', payload)
+  return data
+}
+
+export async function updateAddress(addressId, payload) {
+  await ensureCsrfToken()
+  const { data } = await http.put(`/account/addresses/${addressId}`, payload)
+  return data
+}
+
+export async function setDefaultAddress(addressId) {
+  await ensureCsrfToken()
+  const { data } = await http.patch(`/account/addresses/${addressId}/default`)
+  return data
+}
+
+export async function deleteAddress(addressId) {
+  await ensureCsrfToken()
+  await http.delete(`/account/addresses/${addressId}`)
+}
+
 export async function changeAccountPassword({ currentPassword, newPassword }) {
   await ensureCsrfToken()
   const { data } = await http.post('/account/change-password', { currentPassword, newPassword })

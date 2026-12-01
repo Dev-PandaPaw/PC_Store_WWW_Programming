@@ -21,9 +21,19 @@ export const orderApi = {
   transition: (order, status, reason) => http.patch(`${admin}/${order.id}/status`, { version: order.version, status, reason }),
 }
 
-export const orderError = error =>
-  error?.response?.data?.detail ||
-  'Không nhận được phản hồi từ máy chủ. Hệ thống sẽ kiểm tra trạng thái đơn trước khi thử lại.'
+export const orderError = error => {
+  const data = error?.response?.data
+  if (data?.invalidParams && typeof data.invalidParams === 'object') {
+    const firstFieldMsg = Object.values(data.invalidParams).find(Boolean)
+    if (firstFieldMsg && (!data.detail || data.detail === 'Dữ liệu đầu vào không hợp lệ')) {
+      return String(firstFieldMsg)
+    }
+  }
+  return (
+    data?.detail ||
+    'Không nhận được phản hồi từ máy chủ. Hệ thống sẽ kiểm tra trạng thái đơn trước khi thử lại.'
+  )
+}
 
 export const orderLabels = {
   PENDING_PAYMENT: 'Chờ thanh toán',

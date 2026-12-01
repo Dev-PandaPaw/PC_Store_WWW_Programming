@@ -14,6 +14,7 @@ import iuh.fit.nhom16.pcstore.identity.web.dto.UpdateProfileRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.UserDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -48,16 +49,27 @@ public class AuthService {
     private final VerificationChallengeRepository challengeRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final UserAddressService userAddressService;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired
+    public AuthService(UserRepository userRepository,
+                       VerificationChallengeRepository challengeRepository,
+                       PasswordEncoder passwordEncoder,
+                       EmailService emailService,
+                       UserAddressService userAddressService) {
+        this.userRepository = userRepository;
+        this.challengeRepository = challengeRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
+        this.userAddressService = userAddressService;
+    }
 
     public AuthService(UserRepository userRepository,
                        VerificationChallengeRepository challengeRepository,
                        PasswordEncoder passwordEncoder,
                        EmailService emailService) {
-        this.userRepository = userRepository;
-        this.challengeRepository = challengeRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.emailService = emailService;
+        this(userRepository, challengeRepository, passwordEncoder, emailService, null);
     }
 
     @Transactional
@@ -200,6 +212,10 @@ public class AuthService {
         user.setDistrict(trimToNull(req.district(), 100));
         user.setWard(trimToNull(req.ward(), 100));
         user.setAddressLine(trimToNull(req.addressLine(), 255));
+
+        if (userAddressService != null) {
+            userAddressService.syncDefaultFromProfile(user, normalizedNewPhone);
+        }
 
         return UserDto.fromEntity(userRepository.save(user));
     }
@@ -429,7 +445,11 @@ public class AuthService {
                 || userRepository.existsByPhoneAndIdNot(plus84Form, excludeUserId);
     }
 
-    private static String normalizePhoneOrNull(String raw) {
+    static boolean isValidVnPhone(String phone) {
+        return phone != null && VN_PHONE_PATTERN.matcher(phone).matches();
+    }
+
+    static String normalizePhoneOrNull(String raw) {
         if (raw == null) return null;
         String cleaned = raw.trim().replaceAll("[\\s.\\-()]", "");
         if (cleaned.isEmpty()) return null;

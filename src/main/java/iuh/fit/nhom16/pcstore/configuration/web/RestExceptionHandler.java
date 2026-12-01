@@ -109,12 +109,19 @@ public class RestExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidationException(MethodArgumentNotValidException ex) {
         String detail = "Dữ liệu đầu vào không hợp lệ";
+        String firstMessage = null;
         Map<String, String> errors = new HashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            errors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            String msg = fieldError.getDefaultMessage();
+            errors.put(fieldError.getField(), msg);
             if ("quantity".equals(fieldError.getField())) {
                 detail = "Số lượng phải là số nguyên từ 1 đến 99.";
+            } else if (firstMessage == null && msg != null && !msg.isBlank()) {
+                firstMessage = msg;
             }
+        }
+        if (!errors.containsKey("quantity") && firstMessage != null) {
+            detail = firstMessage;
         }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setType(URI.create("urn:problem-type:validation-error"));

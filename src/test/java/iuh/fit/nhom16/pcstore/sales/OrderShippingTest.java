@@ -39,6 +39,10 @@ class OrderShippingTest {
         assertNotNull(verified.wardCode());
         assertEquals("123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh", verified.formattedAddress());
 
+        var shortStreet = VietnamAddressRegistry.verify(
+                at("Thành phố Hồ Chí Minh", "Quận Bình Thạnh", "Phường 12", "5/12"));
+        assertEquals("5/12, Phường 12, Quận Bình Thạnh, Thành phố Hồ Chí Minh", shortStreet.formattedAddress());
+
         // Short province name typed by older clients still resolves to the same official unit
         assertEquals(1, VietnamAddressRegistry.verify(
                 at("Hà Nội", "Quận Ba Đình", "Phường Phúc Xá", "12 Phan Đình Phùng")).provinceCode());
