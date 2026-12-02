@@ -1,0 +1,3816 @@
+{
+  "info": {
+    "_postman_id": "a9f3c7e0-1616-4b11-9000-202612020016",
+    "name": "PixelCore PC Store — Full REST API & Error Cases (Nhóm 16)",
+    "description": "Bộ Postman Collection kiểm thử toàn diện 3 vai trò Guest, Customer (vovantester@gmail.com) và Admin (admin@pcstore.vn) của hệ thống PixelCore PC Store (Spring Boot 4.1.2 + PostgreSQL Supabase + MongoDB Atlas + Spring AI).\n\nBao gồm đầy đủ luồng thành công (200/201/204), kiểm thử có đăng nhập gắn userId (Profile, Addresses CRUD, Tracking có userId, Customer Cart, Orders, Warranties, Personalized Recommendations), kiểm thử phân quyền RBAC (Customer bị chặn 403 vào API Admin) và các trường hợp biên/lỗi (400/401/403/404/409).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "customerEmail",
+      "value": "vovantester@gmail.com"
+    },
+    {
+      "key": "customerPassword",
+      "value": "123123"
+    },
+    {
+      "key": "customerUserId",
+      "value": ""
+    },
+    {
+      "key": "createdAddressId",
+      "value": ""
+    },
+    {
+      "key": "customerCartVersion",
+      "value": "0"
+    },
+    {
+      "key": "customerTestProductId",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@pcstore.vn"
+    },
+    {
+      "key": "adminPassword",
+      "value": "admin1234"
+    },
+    {
+      "key": "xsrfToken",
+      "value": ""
+    },
+    {
+      "key": "sampleProductId",
+      "value": ""
+    },
+    {
+      "key": "sampleProductSlug",
+      "value": ""
+    },
+    {
+      "key": "inStockProductId",
+      "value": ""
+    },
+    {
+      "key": "secondInStockProductId",
+      "value": ""
+    },
+    {
+      "key": "cartVersion",
+      "value": "0"
+    },
+    {
+      "key": "adminUserId",
+      "value": ""
+    },
+    {
+      "key": "createdBlogSlug",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Tự động đồng bộ cookie XSRF-TOKEN sang biến môi trường xsrfToken trước mỗi request ghi",
+          "const method = (pm.request.method || 'GET').toUpperCase();",
+          "if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {",
+          "  const skipAutoCsrf = pm.request.headers.get('X-XSRF-TOKEN') === 'invalid-csrf-token';",
+          "  if (!skipAutoCsrf && !pm.environment.get('xsrfToken') && !pm.collectionVariables.get('xsrfToken')) {",
+          "    pm.sendRequest(pm.variables.replaceIn('{{baseUrl}}/api/csrf'), function (err, res) {",
+          "      if (!err && res && res.code === 200) {",
+          "        try {",
+          "          const csrfBody = res.json();",
+          "          if (csrfBody && csrfBody.token) {",
+          "            pm.environment.set('xsrfToken', csrfBody.token);",
+          "            pm.collectionVariables.set('xsrfToken', csrfBody.token);",
+          "          }",
+          "        } catch (e) {}",
+          "      }",
+          "    });",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01. System Health, CSRF & Security Guards (Guest)",
+      "description": "Kiểm tra trạng thái hệ thống, cấp CSRF cookie và chặn truy cập trái phép khi chưa đăng nhập (401/403).",
+      "item": [
+        {
+          "name": "Health Check (Actuator)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trạng thái ứng dụng UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy CSRF Token (GET /api/csrf)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Trả về headerName X-XSRF-TOKEN và token hợp lệ', () => {",
+                  "  pm.expect(body.headerName).to.eql('X-XSRF-TOKEN');",
+                  "  pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('xsrfToken', body.token);",
+                  "pm.collectionVariables.set('xsrfToken', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 401] Truy cập Hồ sơ khi chưa đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn chưa đăng nhập bằng HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 401] Truy cập Quản trị Users khi chưa đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn truy cập Admin bằng HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 401] Gợi ý cá nhân hóa khi chưa đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/recommendations/personalized",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "recommendations",
+                "personalized"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn chưa đăng nhập bằng HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403] Gửi POST với X-XSRF-TOKEN giả mạo bị chặn CSRF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "invalid-csrf-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{customerEmail}}\",\n  \"password\": \"wrong\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Spring Security CSRF chặn bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Catalog, Storefront & Showroom 3D (PostgreSQL)",
+      "description": "Kiểm thử danh mục sản phẩm, bộ lọc Storefront, tìm kiếm thông minh, Showroom 3D và lỗi tham số (400/404).",
+      "item": [
+        {
+          "name": "Lấy dữ liệu tổng hợp Storefront (PostgreSQL + MongoDB)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/storefront",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "storefront"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Trả đầy đủ products, categories, articles', () => {",
+                  "  pm.expect(body.products).to.be.an('array').and.not.empty;",
+                  "  pm.expect(body.categories).to.be.an('array').and.not.empty;",
+                  "  pm.expect(body.articles).to.be.an('array').and.not.empty;",
+                  "});",
+                  "pm.test('Header Cache-Control là no-store chống cache cũ', () => {",
+                  "  pm.expect((pm.response.headers.get('Cache-Control') || '').toLowerCase()).to.include('no-store');",
+                  "});",
+                  "const first = body.products[0];",
+                  "pm.environment.set('sampleProductId', first.id);",
+                  "pm.collectionVariables.set('sampleProductId', first.id);",
+                  "pm.environment.set('sampleProductSlug', first.slug);",
+                  "pm.collectionVariables.set('sampleProductSlug', first.slug);",
+                  "const inStockList = body.products.filter(p => Number(p.stockOnHand || 0) >= 3);",
+                  "const firstStock = inStockList[0] || first;",
+                  "const secondStock = inStockList[1] || firstStock;",
+                  "pm.environment.set('inStockProductId', firstStock.id);",
+                  "pm.collectionVariables.set('inStockProductId', firstStock.id);",
+                  "pm.environment.set('secondInStockProductId', secondStock.id);",
+                  "pm.collectionVariables.set('secondInStockProductId', secondStock.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lọc Storefront theo danh mục VGA và khoảng giá",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/storefront?category=vga&minPrice=3000000&maxPrice=40000000&sort=price-asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "storefront"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "vga"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "3000000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "40000000"
+                },
+                {
+                  "key": "sort",
+                  "value": "price-asc"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const products = pm.response.json().products;",
+                  "pm.test('Danh sách sản phẩm đúng khoảng giá và thứ tự tăng dần', () => {",
+                  "  pm.expect(products).to.be.an('array');",
+                  "  for (let i = 1; i < products.length; i++) {",
+                  "    pm.expect(Number(products[i].price)).to.be.at.least(Number(products[i - 1].price));",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Lọc Storefront sai khoảng giá (minPrice > maxPrice)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/storefront?minPrice=30000000&maxPrice=5000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "storefront"
+              ],
+              "query": [
+                {
+                  "key": "minPrice",
+                  "value": "30000000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "5000000"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Lọc Storefront sai tham số sort",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/storefront?sort=invalid_sort",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "storefront"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "invalid_sort"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách danh mục sản phẩm",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "categories"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng danh mục không rỗng', () => pm.expect(pm.response.json()).to.be.an('array').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiết sản phẩm theo slug hợp lệ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/products/by-slug/{{sampleProductSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "products",
+                "by-slug",
+                "{{sampleProductSlug}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Đúng slug sản phẩm', () => pm.expect(pm.response.json().slug).to.eql(pm.variables.get('sampleProductSlug')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Chi tiết sản phẩm không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/products/by-slug/san-pham-khong-ton-tai-9999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "products",
+                "by-slug",
+                "san-pham-khong-ton-tai-9999"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tìm kiếm thông minh sản phẩm (Smart Search)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/search?keyword=rtx&category=ALL&sort=featured",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "rtx"
+                },
+                {
+                  "key": "category",
+                  "value": "ALL"
+                },
+                {
+                  "key": "sort",
+                  "value": "featured"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Có danh sách sản phẩm trả về', () => pm.expect(pm.response.json()).to.have.property('products'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy linh kiện 3D Build Showroom",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog/showroom/parts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog",
+                "showroom",
+                "parts"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Blog CMS — MongoDB NoSQL (Public Read)",
+      "description": "Kiểm thử đọc, tìm kiếm không dấu tiếng Việt và phân trang bài viết phân cấp trên MongoDB (blog_articles).",
+      "item": [
+        {
+          "name": "Tìm kiếm bài viết không dấu trên MongoDB (q=tan nhiet)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/blog/articles?q=tan nhiet&page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "blog",
+                "articles"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "tan nhiet"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Nguồn lưu trữ là MONGODB và tìm ra bài tản nhiệt', () => {",
+                  "  pm.expect(body.storageEngine).to.eql('MONGODB');",
+                  "  pm.expect(body.items).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiết bài viết phân cấp từ MongoDB",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/blog/articles/chon-cpu-va-gpu-cho-pc-gaming",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "blog",
+                "articles",
+                "chon-cpu-va-gpu-cho-pc-gaming"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const article = pm.response.json();",
+                  "pm.test('Có cấu trúc Document phân cấp sections và relatedCategories', () => {",
+                  "  pm.expect(article.sections).to.be.an('array').and.not.empty;",
+                  "  pm.expect(article.relatedCategories).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Đọc bài viết không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/blog/articles/bai-viet-khong-ton-tai-404",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "blog",
+                "articles",
+                "bai-viet-khong-ton-tai-404"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. User Tracking — Guest Session (PostgreSQL + MongoDB)",
+      "description": "Kiểm thử ghi nhận sự kiện hành vi của khách vãng lai (Guest — chỉ có sessionId, chưa có userId) và kiểm tra lỗi 400.",
+      "item": [
+        {
+          "name": "Guest ghi nhận VIEW_PRODUCT (Dual-Write PG + MongoDB)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "events"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"VIEW_PRODUCT\",\n  \"productId\": \"{{sampleProductId}}\",\n  \"categorySlug\": \"pc-gaming\",\n  \"metadata\": \"{\\\"source\\\":\\\"postman-guest\\\",\\\"dwellSeconds\\\":10}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trạng thái success', () => pm.expect(pm.response.json().status).to.eql('success'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest ghi nhận SEARCH_KEYWORD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "events"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"SEARCH_KEYWORD\",\n  \"metadata\": \"{\\\"keyword\\\":\\\"rtx 5060\\\",\\\"source\\\":\\\"postman-guest\\\"}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Ghi nhận Tracking thiếu eventType",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "events"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"\",\n  \"categorySlug\": \"cpu\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation chặn bằng HTTP 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest xem hồ sơ hành vi (chưa có userId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/profile?days=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "profile"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "7"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Guest có sessionId và userId rỗng', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.sessionId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.userId).to.eql('');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Cart — Guest Session, Validation & Idempotency",
+      "description": "Kiểm thử giỏ hàng Guest trên HTTP Session, kiểm tra số lượng âm/thập phân, Idempotency-Key và xóa dọn giỏ.",
+      "item": [
+        {
+          "name": "Lấy giỏ hàng hiện tại (Guest)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.environment.set('cartVersion', String(cart.cartVersion ?? 0));",
+                  "pm.collectionVariables.set('cartVersion', String(cart.cartVersion ?? 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Thêm vào giỏ với số lượng âm (-2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{inStockProductId}}\",\n  \"quantity\": -2,\n  \"cartVersion\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn số lượng âm bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Thêm vào giỏ với số lượng thập phân (1.5)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{inStockProductId}}\",\n  \"quantity\": 1.5,\n  \"cartVersion\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('StrictIntegerDeserializer chặn số thập phân bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Thêm vào giỏ với Idempotency-Key không phải UUID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "not-a-valid-uuid"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{inStockProductId}}\",\n  \"quantity\": 1,\n  \"cartVersion\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 400 CART_INVALID_OPERATION_ID', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().errorCode).to.eql('CART_INVALID_OPERATION_ID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Thêm sản phẩm không tồn tại vào giỏ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"00000000-0000-0000-0000-000000000099\",\n  \"quantity\": 1,\n  \"cartVersion\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest thêm sản phẩm vào giỏ (Idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{inStockProductId}}\",\n  \"quantity\": 1,\n  \"cartVersion\": {{cartVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.test('Giỏ hàng Guest tăng số lượng >= 1', () => pm.expect(cart.items.length).to.be.above(0));",
+                  "pm.environment.set('cartVersion', String(cart.cartVersion));",
+                  "pm.collectionVariables.set('cartVersion', String(cart.cartVersion));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest cập nhật số lượng trong giỏ lên 2",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items/{{inStockProductId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items",
+                "{{inStockProductId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 2,\n  \"cartVersion\": {{cartVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.environment.set('cartVersion', String(cart.cartVersion));",
+                  "pm.collectionVariables.set('cartVersion', String(cart.cartVersion));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest xóa sản phẩm khỏi giỏ (Dọn giỏ trước khi login)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items/{{inStockProductId}}?cartVersion={{cartVersion}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items",
+                "{{inStockProductId}}"
+              ],
+              "query": [
+                {
+                  "key": "cartVersion",
+                  "value": "{{cartVersion}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.environment.set('cartVersion', String(cart.cartVersion));",
+                  "pm.collectionVariables.set('cartVersion', String(cart.cartVersion));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Customer Authenticated Flow (vovantester@gmail.com — có userId)",
+      "description": "Đăng nhập tài khoản Customer thật (vovantester@gmail.com / 123123), kiểm thử toàn bộ chức năng gắn userId (Profile, Sổ địa chỉ CRUD, Tracking có userId lên MongoDB, Giỏ hàng User, Đơn hàng, Bảo hành, AI Cá nhân hóa) và phân quyền RBAC 403 chặn vào Admin.",
+      "item": [
+        {
+          "name": "[ERROR 400] Đăng ký tài khoản sai định dạng email & mật khẩu ngắn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"\",\n  \"email\": \"khong-phai-email\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation chặn bằng HTTP 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 401] Đăng nhập Customer sai mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{customerEmail}}\",\n  \"password\": \"sai-mat-khau-999\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sai mật khẩu trả HTTP 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập Customer thành công (vovantester@gmail.com)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json();",
+                  "pm.test('Trả về userId UUID thật, ROLE_CUSTOMER và không lộ passwordHash', () => {",
+                  "  pm.expect(user.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(user.email).to.eql(pm.variables.get('customerEmail'));",
+                  "  pm.expect(user.roles).to.include('ROLE_CUSTOMER');",
+                  "  pm.expect(user.roles).to.not.include('ROLE_ADMIN');",
+                  "  pm.expect(user).to.not.have.property('passwordHash');",
+                  "});",
+                  "pm.environment.set('customerUserId', user.id);",
+                  "pm.collectionVariables.set('customerUserId', user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer kiểm tra phiên đăng nhập (GET /api/auth/me có userId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('Trả đúng userId và email Customer', () => {",
+                  "  pm.expect(me.id).to.eql(pm.variables.get('customerUserId'));",
+                  "  pm.expect(me.email).to.eql(pm.variables.get('customerEmail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem hồ sơ cá nhân (GET /api/account/profile)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const prof = pm.response.json();",
+                  "pm.test('Đúng userId của vovantester@gmail.com', () => {",
+                  "  pm.expect(prof.id).to.eql(pm.variables.get('customerUserId'));",
+                  "  pm.expect(prof.status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer cập nhật hồ sơ cá nhân (PUT /api/account/profile)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "profile"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Võ Văn Tét\",\n  \"phone\": \"0902902290\",\n  \"recipientName\": \"Võ Văn Tét\",\n  \"province\": \"Tỉnh Thái Nguyên\",\n  \"district\": \"Thành phố Phổ Yên\",\n  \"ward\": \"Phường Ba Hàng\",\n  \"addressLine\": \"Số 12 Nguyễn Văn Bảo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const updated = pm.response.json();",
+                  "pm.test('Hồ sơ cập nhật giữ đúng userId và họ tên', () => {",
+                  "  pm.expect(updated.id).to.eql(pm.variables.get('customerUserId'));",
+                  "  pm.expect(updated.fullName).to.eql('Võ Văn Tét');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Customer đổi mật khẩu sai mật khẩu hiện tại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "change-password"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"mat-khau-cu-sai\",\n  \"newPassword\": \"NewPassword@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn đổi mật khẩu bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer thêm địa chỉ nhận hàng mới (POST /api/account/addresses -> 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/addresses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "addresses"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Địa chỉ test Postman\",\n  \"recipientName\": \"Võ Văn Tét\",\n  \"phone\": \"0902902290\",\n  \"province\": \"Thành phố Hồ Chí Minh\",\n  \"district\": \"Quận Gò Vấp\",\n  \"ward\": \"Phường 6\",\n  \"addressLine\": \"12 Nguyễn Văn Bảo, IUH\",\n  \"isDefault\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo địa chỉ thành công HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "const addr = pm.response.json();",
+                  "pm.test('Trả về UUID địa chỉ mới', () => pm.expect(addr.id).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('createdAddressId', addr.id);",
+                  "pm.collectionVariables.set('createdAddressId', addr.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem sổ địa chỉ (GET /api/account/addresses)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/addresses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "addresses"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Danh sách chứa đúng địa chỉ vừa tạo', () => {",
+                  "  const createdId = pm.variables.get('createdAddressId');",
+                  "  pm.expect(list.some(a => a.id === createdId)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer cập nhật địa chỉ nhận hàng (PUT /api/account/addresses/{id})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/addresses/{{createdAddressId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "addresses",
+                "{{createdAddressId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Địa chỉ test Postman (Đã sửa)\",\n  \"recipientName\": \"Võ Văn Tét\",\n  \"phone\": \"0902902290\",\n  \"province\": \"Thành phố Hồ Chí Minh\",\n  \"district\": \"Quận Gò Vấp\",\n  \"ward\": \"Phường 6\",\n  \"addressLine\": \"12 Nguyễn Văn Bảo, Cơ sở chính IUH\",\n  \"isDefault\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Label đã cập nhật thành công', () => pm.expect(pm.response.json().label).to.include('Đã sửa'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xóa địa chỉ test (DELETE /api/account/addresses/{id} -> 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/account/addresses/{{createdAddressId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "account",
+                "addresses",
+                "{{createdAddressId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Xóa thành công HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer ghi nhận Tracking VIEW_PRODUCT CÓ userId (PG + MongoDB)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "events"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"VIEW_PRODUCT\",\n  \"productId\": \"{{secondInStockProductId}}\",\n  \"categorySlug\": \"vga\",\n  \"metadata\": \"{\\\"source\\\":\\\"postman-authenticated-customer\\\",\\\"role\\\":\\\"ROLE_CUSTOMER\\\"}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Ghi nhận thành công', () => pm.expect(pm.response.json().status).to.eql('success'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer ghi nhận Tracking DWELL_TIME_REACHED CÓ userId (30s)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "events"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"DWELL_TIME_REACHED\",\n  \"productId\": \"{{secondInStockProductId}}\",\n  \"categorySlug\": \"vga\",\n  \"metadata\": \"{\\\"dwellSeconds\\\":30,\\\"source\\\":\\\"postman-authenticated-customer\\\"}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer đọc Tracking Profile — Xác nhận gắn đúng userId thật",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tracking/profile?days=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tracking",
+                "profile"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "7"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const prof = pm.response.json();",
+                  "pm.test('Trả về đúng userId của Customer đã đăng nhập', () => {",
+                  "  pm.expect(prof.userId).to.eql(pm.variables.get('customerUserId'));",
+                  "  pm.expect(prof.topCategories).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem giỏ hàng gắn userId (GET /api/v1/cart)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.environment.set('customerCartVersion', String(cart.cartVersion ?? 0));",
+                  "pm.collectionVariables.set('customerCartVersion', String(cart.cartVersion ?? 0));",
+                  "const existingIds = new Set((cart.items || []).map(i => i.productId));",
+                  "const candidate = !existingIds.has(pm.variables.get('secondInStockProductId')) ? pm.variables.get('secondInStockProductId') : pm.variables.get('inStockProductId');",
+                  "pm.environment.set('customerTestProductId', candidate);",
+                  "pm.collectionVariables.set('customerTestProductId', candidate);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer thêm sản phẩm vào giỏ hàng User (POST /api/v1/cart/items)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{customerTestProductId}}\",\n  \"quantity\": 1,\n  \"cartVersion\": {{customerCartVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const cart = pm.response.json();",
+                  "pm.test('Giỏ hàng Customer có tổng số lượng >= 1', () => pm.expect(cart.totalQuantity).to.be.at.least(1));",
+                  "pm.environment.set('customerCartVersion', String(cart.cartVersion));",
+                  "pm.collectionVariables.set('customerCartVersion', String(cart.cartVersion));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xóa món test khỏi giỏ hàng User (Dọn sạch)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items/{{customerTestProductId}}?cartVersion={{customerCartVersion}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items",
+                "{{customerTestProductId}}"
+              ],
+              "query": [
+                {
+                  "key": "cartVersion",
+                  "value": "{{customerCartVersion}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer kiểm tra tài khoản đặt hàng (GET /api/v1/orders/account)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "account"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Đúng email tài khoản Customer', () => pm.expect(pm.response.json().email).to.eql(pm.variables.get('customerEmail')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem danh sách đơn hàng của chính mình (GET /api/v1/orders)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng đơn hàng', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem sản phẩm đủ điều kiện bảo hành & yêu cầu bảo hành",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/warranties/eligible-items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "warranties",
+                "eligible-items"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng sản phẩm bảo hành', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer nhận gợi ý AI cá nhân hóa theo userId (Semantic Personalized)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/recommendations/personalized",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "recommendations",
+                "personalized"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về danh sách gợi ý cá nhân hóa', () => pm.expect(pm.response.json()).to.have.property('products'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403 RBAC] Customer bị chặn vào Quản trị Users (/api/admin/users)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phân quyền RBAC chặn Customer bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403 RBAC] Customer bị chặn vào Quản trị Blog MongoDB (/api/admin/blog/articles)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phân quyền RBAC chặn Customer bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403 RBAC] Customer bị chặn vào Quản trị Sản phẩm (/api/admin/catalog/products)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/catalog/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "catalog",
+                "products"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phân quyền RBAC chặn Customer bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403 RBAC] Customer bị chặn vào Quản trị Đơn hàng (/api/v1/admin/orders)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OrderActorResolver chặn Customer bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 403 RBAC] Customer bị chặn vào Quản trị Bảo hành (/api/admin/warranties)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/warranties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "warranties"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phân quyền chặn Customer bằng HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng xuất Customer (POST /api/auth/logout)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. Admin Auth, Users, Catalog & Vector Inspection",
+      "description": "Đăng nhập bằng tài khoản Admin (admin@pcstore.vn), kiểm thử quản trị Users, chặn tự khóa bản thân (400), lỗi 404, Admin Catalog và tài liệu Vector AI.",
+      "item": [
+        {
+          "name": "Lấy CSRF Token mới sau khi Customer đăng xuất",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('xsrfToken', body.token);",
+                  "pm.collectionVariables.set('xsrfToken', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập tài khoản Admin (admin@pcstore.vn)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json();",
+                  "pm.test('Trả về UserDto có ROLE_ADMIN và không lộ passwordHash', () => {",
+                  "  pm.expect(user.email).to.eql(pm.variables.get('adminEmail'));",
+                  "  pm.expect(user.roles).to.include('ROLE_ADMIN');",
+                  "  pm.expect(user).to.not.have.property('passwordHash');",
+                  "});",
+                  "pm.environment.set('adminUserId', user.id);",
+                  "pm.collectionVariables.set('adminUserId', user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách người dùng có phân trang (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Có danh sách items và totalElements', () => {",
+                  "  pm.expect(body.items).to.be.an('array').and.not.empty;",
+                  "  pm.expect(body.totalElements).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin tra cứu chi tiết tài khoản Customer vovantester@gmail.com theo userId",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{customerUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "{{customerUserId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả đúng email vovantester@gmail.com', () => pm.expect(pm.response.json().email).to.eql(pm.variables.get('customerEmail')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Admin tự khóa chính tài khoản của mình",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{adminUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "{{adminUserId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"LOCKED\",\n  \"reason\": \"Thử tự khóa bản thân\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Nghiệp vụ chặn tự khóa bản thân bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Xem chi tiết user không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/00000000-0000-0000-0000-000000000099",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "00000000-0000-0000-0000-000000000099"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách sản phẩm quản trị (Admin Catalog)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/catalog/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "catalog",
+                "products"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng sản phẩm', () => pm.expect(pm.response.json()).to.be.an('array').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Tạo sản phẩm thiếu trường bắt buộc",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/catalog/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "catalog",
+                "products"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"price\": -1000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation chặn bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kiểm tra danh sách tài liệu Vector AI (PgVector)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/vector/documents?offset=0&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "vector",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "offset",
+                  "value": "0"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08. Admin Blog CRUD — MongoDB Atlas Live Lifecycle",
+      "description": "Kiểm thử trọn vòng đời CRUD trên MongoDB pixelcore (Create 201 -> Conflict 409 -> Update 200 -> Toggle Publish 200 -> Delete 204 dọn sạch).",
+      "item": [
+        {
+          "name": "Kiểm tra trạng thái kết nối MongoDB Atlas (pixelcore)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/mongo-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "mongo-status"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const info = pm.response.json();",
+                  "pm.test('Kết nối MongoDB pixelcore thành công', () => {",
+                  "  pm.expect(info.connected).to.eql(true);",
+                  "  pm.expect(info.database).to.eql('pixelcore');",
+                  "  pm.expect(info.storageEngine).to.eql('MONGODB');",
+                  "  pm.expect(info.blogArticlesCount).to.be.at.least(15);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách bài viết quản trị (Admin Blog)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về dữ liệu từ MONGODB', () => pm.expect(pm.response.json().storageEngine).to.eql('MONGODB'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Tạo bài viết Blog thiếu tiêu đề và mục nội dung",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"excerpt\": \"\",\n  \"category\": \"\",\n  \"intro\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation chặn bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tạo bài viết mới trên MongoDB (201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"postman-kiem-thu-mongodb-pixelcore\",\n  \"title\": \"Bài kiểm thử tự động Postman trên MongoDB\",\n  \"excerpt\": \"Kiểm chứng luồng lưu trữ Document phân cấp trên MongoDB Atlas.\",\n  \"category\": \"Kiến thức cơ bản\",\n  \"imageCategory\": \"cpu\",\n  \"readMinutes\": 3,\n  \"date\": \"2026-12-02\",\n  \"intro\": \"Đoạn mở đầu bài viết kiểm thử Postman.\",\n  \"takeaway\": \"MongoDB lưu trọn cấu trúc bài viết trong 1 Document duy nhất.\",\n  \"published\": true,\n  \"sections\": [\n    {\n      \"heading\": \"Mục 1: Kiểm thử tự động\",\n      \"paragraphs\": [\n        \"Nội dung đoạn văn kiểm thử CRUD trên collection blog_articles.\"\n      ],\n      \"bullets\": [\n        \"Tạo mới 201\",\n        \"Cập nhật 200\",\n        \"Xóa dọn sạch 204\"\n      ]\n    }\n  ],\n  \"relatedCategories\": [\n    \"cpu\",\n    \"vga\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo thành công HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "const created = pm.response.json();",
+                  "pm.test('Trả về id ObjectId từ MongoDB và đúng slug', () => {",
+                  "  pm.expect(created.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(created.slug).to.eql('postman-kiem-thu-mongodb-pixelcore');",
+                  "});",
+                  "pm.environment.set('createdBlogSlug', created.slug);",
+                  "pm.collectionVariables.set('createdBlogSlug', created.slug);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 409] Tạo bài viết trùng slug đã tồn tại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"{{createdBlogSlug}}\",\n  \"title\": \"Bài viết cố tình trùng slug\",\n  \"excerpt\": \"Kiểm tra ràng buộc unique index slug trên MongoDB.\",\n  \"category\": \"Kiến thức cơ bản\",\n  \"intro\": \"Đoạn mở đầu kiểm thử conflict.\",\n  \"sections\": [\n    {\n      \"heading\": \"Mục 1\",\n      \"paragraphs\": [\n        \"Nội dung kiểm thử trùng slug.\"\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn trùng slug bằng HTTP 409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cập nhật nội dung bài viết trên MongoDB (PUT 200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles/{{createdBlogSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles",
+                "{{createdBlogSlug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"{{createdBlogSlug}}\",\n  \"title\": \"Bài kiểm thử Postman (Đã cập nhật)\",\n  \"excerpt\": \"Đã cập nhật thành công qua PUT API.\",\n  \"category\": \"Kiến thức cơ bản\",\n  \"imageCategory\": \"vga\",\n  \"readMinutes\": 4,\n  \"date\": \"2026-12-02\",\n  \"intro\": \"Đoạn mở đầu sau khi cập nhật.\",\n  \"takeaway\": \"Cập nhật thành công.\",\n  \"published\": true,\n  \"sections\": [\n    {\n      \"heading\": \"Mục 1 đã sửa\",\n      \"paragraphs\": [\n        \"Nội dung mới trên MongoDB.\"\n      ]\n    }\n  ],\n  \"relatedCategories\": [\n    \"vga\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiêu đề đã đổi mới', () => pm.expect(pm.response.json().title).to.include('Đã cập nhật'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ẩn bài viết trên MongoDB (PATCH /publish)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles/{{createdBlogSlug}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles",
+                "{{createdBlogSlug}}",
+                "publish"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"published\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trạng thái published = false', () => pm.expect(pm.response.json().published).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xóa dọn bài viết kiểm thử khỏi MongoDB (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/blog/articles/{{createdBlogSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "blog",
+                "articles",
+                "{{createdBlogSlug}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Xóa thành công HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09. Admin Orders, Vouchers, VNPay, Warranties & AI Advisory",
+      "description": "Kiểm thử quản trị đơn hàng, voucher, VNPay validation, quản trị bảo hành, tư vấn AI và đăng xuất Admin.",
+      "item": [
+        {
+          "name": "Lấy tùy chọn phí vận chuyển (TP.HCM)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/shipping-options?province=Th%C3%A0nh%20ph%E1%BB%91%20H%E1%BB%93%20Ch%C3%AD%20Minh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "shipping-options"
+              ],
+              "query": [
+                {
+                  "key": "province",
+                  "value": "Th%C3%A0nh%20ph%E1%BB%91%20H%E1%BB%93%20Ch%C3%AD%20Minh"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng phương thức giao hàng', () => pm.expect(pm.response.json()).to.be.an('array').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy danh sách Voucher khả dụng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "vouchers"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng voucher', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Xem chi tiết đơn hàng không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/00000000-0000-0000-0000-000000000099",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "00000000-0000-0000-0000-000000000099"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách đơn hàng quản trị (Admin Orders)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng đơn hàng', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách Voucher quản trị (Admin Vouchers)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/vouchers?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "vouchers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Tạo URL thanh toán VNPay với số tiền âm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/vnpay/create-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "vnpay",
+                "create-url"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"00000000-0000-0000-0000-000000000099\",\n  \"amount\": -50000,\n  \"idempotencyKey\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation chặn bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách yêu cầu bảo hành quản trị (Admin Warranties)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/warranties?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "warranties"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 404] Xem yêu cầu bảo hành không tồn tại (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/warranties/00000000-0000-0000-0000-000000000099",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "warranties",
+                "00000000-0000-0000-0000-000000000099"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trả HTTP 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tư vấn cấu hình theo quy tắc (Advisory GAMING <= 25 triệu)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/advisory/recommendations?purpose=GAMING&budget=25000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "advisory",
+                "recommendations"
+              ],
+              "query": [
+                {
+                  "key": "purpose",
+                  "value": "GAMING"
+                },
+                {
+                  "key": "budget",
+                  "value": "25000000"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về mảng gợi ý', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kiểm tra trạng thái Spring AI Advisor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "status"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Có trường model và configured', () => pm.expect(pm.response.json()).to.have.property('model'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ERROR 400] Gửi yêu cầu AI Chat sai cấu trúc JSON",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "chat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unknownField\": \"invalid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AiAdvisorController chặn trường lạ bằng HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gợi ý sản phẩm khám phá (Semantic Discover)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/recommendations/discover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "recommendations",
+                "discover"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng xuất Admin (Dọn sạch phiên cuối chuỗi)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

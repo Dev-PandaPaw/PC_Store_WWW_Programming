@@ -7,7 +7,7 @@ assumptions:
     claim: The Java caller sends a system instruction, JSON user context, x-goog-api-key and responseJsonSchema, then consumes JSON text from candidates[].content.parts[].
     reason: The repository-owned mock checks these fields. Real Spring AI/Google SDK requests reached this member and produced validated search and chat responses in the exercised scenarios.
     verification: On 2026-10-30, Maven tests with ai.simulation.url passed 13 tests, including 7 HTTP simulation tests. The simulation NDJSON recorded generateContent traffic with the actual google-genai-sdk user-agent. This establishes caller behavior against this subset, not full provider parity.
-    source: src/test/java/iuh/fit/nhom16/pcstore/ai/SpringAiHttpTest.java; postman/mocks/pixelcore-google-genai/default.js; postman/specs/dependencies/google-genai.openapi.yaml; docs/AI.md
+    source: src/test/java/iuh/fit/nhom16/pcstore/ai/SpringAiHttpTest.java; postman/mocks/pixelcore-google-genai/default.js; postman/specs/dependencies/google-genai.openapi.yaml
     updated_at: '2026-10-30'
   - id: search-survives-modeled-provider-failures
     status: supported

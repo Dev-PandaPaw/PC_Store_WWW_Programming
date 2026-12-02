@@ -6,7 +6,7 @@
 - Mỗi ticket dùng một feature branch ngắn và một pull request có phạm vi rõ ràng.
 - Pull request cần ít nhất một người review và CI pass trước khi merge.
 - Migration đã merge không được sửa lại; thay đổi schema phải dùng migration kế tiếp.
-- Commit phải tuân theo [quy ước commit](docs/project/COMMIT_CONVENTION.md).
+- Commit dùng định dạng Conventional Commits `<type>(<scope>): <mô tả ngắn>`.
 
 ## Ranh giới module
 
@@ -19,5 +19,3 @@
 ## Hoàn thành một thay đổi
 
 Một thay đổi chỉ hoàn thành khi đáp ứng acceptance criteria, có validation và phân quyền phù hợp, cập nhật migration/tài liệu liên quan, có test tương xứng, không chứa secret và chạy được trên nhánh chung.
-
-Mẫu chi tiết cho ticket và Definition of Done nằm trong [PLAN.md](docs/PLAN.md).

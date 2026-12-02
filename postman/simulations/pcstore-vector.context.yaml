@@ -21,7 +21,7 @@ assumptions:
     claim: The configured Google key accepted gemini-embedding-001 at 768 dimensions for the fixture product and identical query tested on 2026-11-09.
     reason: A separate opt-in live test used the real Google endpoint, real Spring AI embedding model and SimpleVectorStore; its document was retrieved with self-similarity approximately 1.
     verification: VectorEmbeddingLiveTest passed with two real HTTP calls. This establishes model access and storage for this input, not recommendation quality, future quota or full-catalog ingestion.
-    source: src/test/java/iuh/fit/nhom16/pcstore/ai/vector/VectorEmbeddingLiveTest.java; docs/testing/evidence/spring-ai-3.3/results.json
+    source: src/test/java/iuh/fit/nhom16/pcstore/ai/vector/VectorEmbeddingLiveTest.java
     updated_at: '2026-11-09'
   - id: synthetic-vectors-are-semantic-evidence
     status: contradicted
