@@ -32,7 +32,7 @@ npm run dev
 
 ## Tìm sản phẩm
 
-Hai ô tìm ở header và trang `/catalog` dùng chung `GET /api/catalog/search`. Ví dụ:
+Thanh tìm kiếm ở header tra cứu theo tên sản phẩm, SKU hoặc thương hiệu qua `GET /api/catalog/storefront?keyword=...`. Thanh tìm kiếm trong trang `/catalog` dùng `GET /api/catalog/search` để tìm theo nhu cầu bằng AI. Các câu tìm mẫu dưới đây dành cho thanh AI.
 
 - `chuột giá rẻ chơi game`: khi chưa nêu ngân sách, chỉ trả chuột phù hợp có mức giá thấp nhất; không hiển thị tất cả chuột rồi sắp xếp.
 - `chuột rẻ nhất dưới 1 triệu`: chọn mức giá thấp nhất trong giới hạn đã nêu. Nếu nhiều sản phẩm đồng giá thấp nhất, giữ các sản phẩm đó.

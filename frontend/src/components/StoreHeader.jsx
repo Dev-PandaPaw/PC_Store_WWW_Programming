@@ -122,15 +122,16 @@ export default function StoreHeader({ cartLinkRef }) {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const categoryPanel = useRef(null)
   const categoryTrigger = useRef(null)
-  const [keyword, setKeyword] = useState(
-    () => new URLSearchParams(search).get('keyword') || '',
-  )
+  const catalogKeyword = pathname.replace(/\/$/, '') === '/catalog'
+    ? new URLSearchParams(search).get('q') || ''
+    : ''
+  const [keyword, setKeyword] = useState(catalogKeyword)
   const activeCategory = new URLSearchParams(search).get('category')
 
   useEffect(() => {
-    setKeyword(new URLSearchParams(search).get('keyword') || '')
     setCategoriesOpen(false)
   }, [pathname, search])
+  useEffect(() => { setKeyword(catalogKeyword) }, [pathname, catalogKeyword])
 
   useEffect(() => {
     if (!categoriesOpen) return
@@ -151,7 +152,7 @@ export default function StoreHeader({ cartLinkRef }) {
   const handleSearch = (event) => {
     event.preventDefault()
     const params = new URLSearchParams()
-    if (keyword.trim()) params.set('keyword', keyword.trim())
+    if (keyword.trim()) params.set('q', keyword.trim())
     navigate(`/catalog${params.size ? `?${params}` : ''}`)
   }
 
@@ -164,14 +165,14 @@ export default function StoreHeader({ cartLinkRef }) {
           <form
             className="store-search"
             role="search"
-            aria-label="Tìm sản phẩm"
+            aria-label="Tìm sản phẩm theo từ khóa"
             onSubmit={handleSearch}
           >
             <input
               type="search"
               name="keyword"
-              aria-label="Từ khóa tìm kiếm"
-              placeholder="Tìm theo nhu cầu: PC cá nhân, chuột chơi game..."
+              aria-label="Tên sản phẩm, mã SKU hoặc thương hiệu"
+              placeholder="Tìm theo tên sản phẩm, mã SKU hoặc thương hiệu…"
               maxLength={300}
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}

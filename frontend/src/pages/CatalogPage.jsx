@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { SlidersHorizontal, Search, ArrowLeft, LoaderCircle, Sparkles } from 'lucide-react'
@@ -10,58 +10,64 @@ import {
 import CategoryIcon from '../components/CategoryIcon'
 import { ProductCard } from '../components/gear/ProductCard'
 import { useCatalog } from '../contexts/catalogContextStore'
-import { searchProducts } from '../services/productSearch'
+import { searchProductsByKeyword, searchProductsWithAi } from '../services/productSearch'
 import { useCatalogInteraction, useCatalogTracker } from '../hooks/useUserTracker'
 
 export default function CatalogPage() {
   const { PRODUCTS, revision } = useCatalog()
   const [params, setParams] = useSearchParams()
   const category = params.get('category') || 'ALL'
-  const keyword = params.get('keyword') || ''
-  const [draft, setDraft] = useState(keyword)
+  const keyword = params.get('q')?.trim() || ''
+  const aiQuery = params.get('keyword')?.trim() || ''
+  const [draft, setDraft] = useState(aiQuery)
+  const query = keyword || aiQuery
+  const searchByKeyword = Boolean(keyword)
   const sort = params.get('sort') || 'featured'
   const dealsOnly = params.get('deals') === '1'
 
   // Theo doi hanh vi loc danh muc va tim kiem tu khoa (User Tracking)
-  useCatalogTracker(category, draft)
+  useCatalogTracker(category, query)
 
   const [searchState, setSearchState] = useState({ key: '', products: [], summary: '', mode: '', error: false, pending: false })
   const [attempt, setAttempt] = useState(0)
   useCatalogInteraction(searchState.key)
-  const searchKey = JSON.stringify([draft.trim(), category, sort, dealsOnly, attempt, revision])
-  const searching = Boolean(draft.trim()) && (searchState.key !== searchKey || searchState.pending)
-  const searchError = Boolean(draft.trim()) && searchState.key === searchKey && searchState.error
+  const searchKey = JSON.stringify([query, searchByKeyword, category, sort, dealsOnly, attempt, revision])
+  const searching = Boolean(query) && (searchState.key !== searchKey || searchState.pending)
+  const searchError = Boolean(query) && searchState.key === searchKey && searchState.error
 
-  useEffect(() => { setDraft(keyword) }, [keyword])
+  const submitAiSearch = useCallback((value) => {
+    const nextQuery = value.trim()
+    setDraft(value)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('q')
+      if (nextQuery) next.set('keyword', nextQuery)
+      else next.delete('keyword')
+      return next
+    }, { replace: true })
+  }, [setParams])
+
+  useEffect(() => { setDraft(aiQuery) }, [aiQuery, keyword])
   useEffect(() => {
-    if (draft.trim() === keyword.trim()) return
-    const timer = setTimeout(() => {
-      setParams(previous => {
-        const next = new URLSearchParams(previous)
-        if (draft.trim()) next.set('keyword', draft.trim())
-        else next.delete('keyword')
-        return next
-      }, { replace: true })
-    }, 500)
+    if (draft.trim() === aiQuery) return
+    const timer = setTimeout(() => submitAiSearch(draft), 500)
     return () => clearTimeout(timer)
-  }, [draft, keyword, setParams])
+  }, [draft, aiQuery, submitAiSearch])
 
   useEffect(() => {
-    if (!draft.trim()) return
+    if (!query) return
     const controller = new AbortController()
-    let active = true
-    const timer = setTimeout(() => {
-      setSearchState(previous => ({ ...previous, key: searchKey, pending: true, error: false }))
-      searchProducts({ keyword: draft.trim(), category, sort, deals: dealsOnly }, controller.signal)
-        .then(result => {
-          if (active) setSearchState({ ...result, key: searchKey, pending: false, error: false })
-        })
-        .catch(() => {
-          if (active) setSearchState({ key: searchKey, products: [], summary: '', mode: '', pending: false, error: true })
-        })
-    }, 500)
-    return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [draft, category, sort, dealsOnly, searchKey])
+    const search = searchByKeyword ? searchProductsByKeyword : searchProductsWithAi
+    setSearchState(previous => ({ ...previous, key: searchKey, pending: true, error: false }))
+    search({ keyword: query, category, sort, deals: dealsOnly }, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setSearchState({ ...result, key: searchKey, pending: false, error: false })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSearchState({ key: searchKey, products: [], summary: '', pending: false, error: true })
+      })
+    return () => controller.abort()
+  }, [query, searchByKeyword, category, sort, dealsOnly, searchKey])
   const title = dealsOnly
     ? 'Flash Deal PC & linh kiện'
     : CATEGORY_LABELS[category] || 'Tất cả sản phẩm'
@@ -84,7 +90,7 @@ export default function CatalogPage() {
       { replace: true },
     )
   const products = useMemo(() => {
-    if (draft.trim()) return searchState.key === searchKey && !searchState.pending ? searchState.products : []
+    if (query) return searching ? [] : searchState.products
     const result = PRODUCTS.filter(
       (product) =>
         matchesCategory(product, category) &&
@@ -100,7 +106,7 @@ export default function CatalogPage() {
           1 - b.price / b.originalPrice - (1 - a.price / a.originalPrice),
       )
     return result
-  }, [PRODUCTS, category, draft, sort, dealsOnly, searchState, searchKey])
+  }, [PRODUCTS, category, query, sort, dealsOnly, searchState.products, searching])
 
   return (
     <div className="catalog-page">
@@ -141,12 +147,14 @@ export default function CatalogPage() {
             <label className="catalog-search">
               <Search size={18} />
               <input
-                aria-label="Tìm trong danh mục"
-                placeholder="Thử: chuột giá rẻ chơi game, PC cá nhân dưới 20 triệu..."
+                aria-label="Tìm theo nhu cầu bằng AI"
+                placeholder="Tìm bằng AI, ví dụ: PC chơi game dưới 20 triệu…"
                 maxLength={300}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') update('keyword', draft.trim()) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) submitAiSearch(draft)
+                }}
               />
             </label>
             <label className="catalog-sort">
@@ -164,20 +172,20 @@ export default function CatalogPage() {
             </label>
           </div>
           <div className="catalog-search-suggestions" aria-label="Gợi ý tìm kiếm">
-            <span><Sparkles size={14} /> Tìm theo nhu cầu</span>
+            <span><Sparkles size={14} /> Tìm theo nhu cầu bằng AI</span>
             {['Chuột giá rẻ chơi game', 'PC cá nhân', 'Màn hình làm việc dưới 4 triệu'].map(query => (
-              <button type="button" key={query} onClick={() => update('keyword', query)}>{query}</button>
+              <button type="button" key={query} onClick={() => submitAiSearch(query)}>{query}</button>
             ))}
           </div>
           <p className="catalog-count" role="status" aria-live="polite">
             {searching ? 'Đang tìm sản phẩm phù hợp…' : searchError ? 'Chưa tải được kết quả tìm kiếm' : `${products.length} sản phẩm`}
-            {draft.trim() && <> cho “{draft.trim()}”</>}
+            {query && <> cho “{query}”</>}
           </p>
-          {!searching && !searchError && draft.trim() && searchState.summary && (
+          {!searchByKeyword && !searching && !searchError && query && searchState.summary && (
             <p className="catalog-search-summary"><Sparkles size={15} />{searchState.summary}</p>
           )}
           {searching ? (
-            <div className="store-empty" aria-busy="true"><LoaderCircle className="catalog-search-spinner" size={30} /><p>Đang tìm sản phẩm theo nhu cầu của bạn…</p></div>
+            <div className="store-empty" aria-busy="true"><LoaderCircle className="catalog-search-spinner" size={30} /><p>Đang tìm sản phẩm…</p></div>
           ) : searchError ? (
             <div className="store-empty" role="alert"><h2>Chưa tải được kết quả</h2><p>Vui lòng kiểm tra kết nối và thử lại.</p><button type="button" className="store-button" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>
           ) : products.length ? (
@@ -190,7 +198,7 @@ export default function CatalogPage() {
             <div className="store-empty">
               <Search size={36} />
               <h2>Chưa tìm thấy sản phẩm phù hợp</h2>
-              <p>Thử điều chỉnh ngân sách, nhu cầu hoặc chọn danh mục khác.</p>
+              <p>{searchByKeyword ? 'Thử tên, mã SKU hoặc thương hiệu khác.' : 'Thử điều chỉnh ngân sách, nhu cầu hoặc chọn danh mục khác.'}</p>
               <button className="store-button" onClick={() => setParams({})}>
                 <ArrowLeft size={16} /> Xem tất cả sản phẩm
               </button>
