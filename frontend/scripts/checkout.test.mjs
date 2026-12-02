@@ -19,6 +19,7 @@ import {
   placeOrderWithTimeoutCheck,
   requestVnpayPaymentUrl,
   resolveSelectedCartItems,
+  resolveVoucherSelection,
   shippingFromCustomer,
   shippingFromSavedAddress,
   shortOrderCode,
@@ -196,6 +197,53 @@ test('automatic voucher preview compares the effective discounts on the rounded 
   assert.deepEqual(automaticVoucher(vouchers, subtotal, now), { code: 'BEST', discount: 57_750 })
   assert.deepEqual(automaticVoucher(vouchers, subtotal - 1, now), { code: 'CAPPED', discount: 40_000 })
   assert.equal(automaticVoucher(vouchers, 0, now), null)
+})
+
+test('resolveVoucherSelection defaults to highest voucher and falls back when a selection becomes ineligible', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z')
+  const validUntil = '2026-12-02T12:00:00Z'
+  const vouchers = [
+    { code: 'PIXEL50K', discountType: 'FIXED', discountValue: 50_000, minOrderSubtotal: 1_000_000, expiresAt: validUntil },
+    { code: 'PIXEL5', discountType: 'PERCENT', discountValue: 5, maxDiscountAmount: 500_000, minOrderSubtotal: 5_000_000, expiresAt: validUntil },
+    { code: 'BUILDPC200K', discountType: 'FIXED', discountValue: 200_000, minOrderSubtotal: 15_000_000, expiresAt: validUntil },
+  ]
+
+  assert.deepEqual(resolveVoucherSelection(vouchers, 20_000_000, '', now), {
+    best: { code: 'PIXEL5', discount: 500_000 },
+    selectedCode: 'PIXEL5',
+    discount: 500_000,
+    isAuto: true,
+  })
+  assert.deepEqual(resolveVoucherSelection(vouchers, 20_000_000, 'pixel5', now), {
+    best: { code: 'PIXEL5', discount: 500_000 },
+    selectedCode: 'PIXEL5',
+    discount: 500_000,
+    isAuto: true,
+  })
+  assert.deepEqual(resolveVoucherSelection(vouchers, 20_000_000, 'BUILDPC200K', now), {
+    best: { code: 'PIXEL5', discount: 500_000 },
+    selectedCode: 'BUILDPC200K',
+    discount: 200_000,
+    isAuto: false,
+  })
+  assert.deepEqual(resolveVoucherSelection(vouchers, 6_000_000, 'BUILDPC200K', now), {
+    best: { code: 'PIXEL5', discount: 300_000 },
+    selectedCode: 'PIXEL5',
+    discount: 300_000,
+    isAuto: true,
+  })
+  assert.deepEqual(resolveVoucherSelection(vouchers, 6_000_000, 'MISSING_CODE', now), {
+    best: { code: 'PIXEL5', discount: 300_000 },
+    selectedCode: 'PIXEL5',
+    discount: 300_000,
+    isAuto: true,
+  })
+  assert.deepEqual(resolveVoucherSelection(vouchers, 500_000, '', now), {
+    best: null,
+    selectedCode: '',
+    discount: 0,
+    isAuto: false,
+  })
 })
 
 test('saved drafts restore pack quantities even when the live cart is unavailable', () => {

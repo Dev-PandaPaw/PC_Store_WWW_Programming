@@ -21,7 +21,6 @@ import { formatVND } from '../utils/cart'
 import {
   SELECTED_CART_STORAGE_KEY,
   administrativeAddressError,
-  automaticVoucher,
   calculateSelectedPreview,
   checkoutDraftRemaining,
   checkoutDraftSelection,
@@ -33,8 +32,10 @@ import {
   mergeCustomerShipping,
   placeOrderWithTimeoutCheck,
   requestVnpayPaymentUrl,
+  resolveVoucherSelection,
   shippingFromCustomer,
   shippingFromSavedAddress,
+  voucherDiscount,
   voucherOrderSubtotal,
 } from '../utils/checkout'
 import '../styles/orders.css'
@@ -152,58 +153,59 @@ function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, on
 
 function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }) {
   const disclosure = useRef(null)
-  const input = useRef(null)
-  const manualCode = code.trim()
-  const suggested = manualCode ? null : automaticVoucher(vouchers, subtotal)
+  const summary = useRef(null)
+  const { best, selectedCode, discount, isAuto } = resolveVoucherSelection(vouchers, subtotal, code)
 
   useEffect(() => {
     if (!error || busy || !disclosure.current) return
     disclosure.current.open = true
-    input.current?.focus()
+    summary.current?.focus()
   }, [error, busy])
+
+  const summaryLabel = selectedCode || (vouchers.length > 0 ? 'Chưa đủ điều kiện' : 'Không có mã')
 
   return (
     <details className="checkout-voucher" ref={disclosure}>
-      <summary>
+      <summary ref={summary}>
         <Tag size={18} aria-hidden="true" /> <span>Mã giảm giá</span>
-        <span className="checkout-voucher__code" aria-live="polite" title={manualCode || suggested?.code}>
-          {manualCode || (suggested ? `Tự động · ${suggested.code}` : 'Tự động')}
+        <span className="checkout-voucher__code" aria-live="polite" title={selectedCode || summaryLabel}>
+          {summaryLabel}
         </span>
         <ChevronDown className="checkout-voucher__chevron" size={19} aria-hidden="true" />
       </summary>
       <div className="checkout-voucher__body">
-        <div className="checkout-voucher-box">
-          <input
-            ref={input}
-            type="text"
-            maxLength={50}
-            placeholder="Nhập mã giảm giá"
-            aria-label="Mã giảm giá"
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'checkout-voucher-error' : 'checkout-voucher-help'}
-            value={code}
-            disabled={busy}
-            onChange={event => onCodeChange(event.target.value.toUpperCase())}
-          />
-          {code && (
-            <button type="button" className="checkout-voucher-clear" disabled={busy} onClick={() => onCodeChange('')}>
-              Chọn tự động
+        <div className="checkout-voucher-status">
+          {error ? (
+            <p id="checkout-voucher-error" className="checkout-voucher-error" role="alert">{error}</p>
+          ) : (
+            <p id="checkout-voucher-help" className="checkout-voucher-help">
+              {selectedCode
+                ? (isAuto
+                  ? `Đang chọn mã cao nhất ${selectedCode} (dự kiến giảm ${formatVND(discount)}). Mức giảm được xác nhận ở bước tính tổng tiền.`
+                  : `Đang chọn ${selectedCode} (dự kiến giảm ${formatVND(discount)}). Mức giảm được xác nhận ở bước tính tổng tiền.`)
+                : (vouchers.length > 0
+                  ? 'Đơn hàng chưa đạt mức tối thiểu để áp dụng mã giảm giá hiện có.'
+                  : 'Hiện chưa có mã giảm giá khả dụng cho đơn hàng này.')}
+            </p>
+          )}
+          {!isAuto && best && (
+            <button
+              type="button"
+              className="checkout-voucher-clear"
+              disabled={busy}
+              onClick={() => onCodeChange('')}
+            >
+              Chọn mã cao nhất ({best.code})
             </button>
           )}
         </div>
-        {error
-          ? <p id="checkout-voucher-error" className="checkout-voucher-error" role="alert">{error}</p>
-          : <p id="checkout-voucher-help" className="checkout-voucher-help">
-            {suggested
-              ? `${suggested.code} dự kiến giảm ${formatVND(suggested.discount)}. Mức giảm được xác nhận ở bước tính tổng tiền.`
-              : 'Mã và mức giảm được xác nhận ở bước tính tổng tiền.'}
-          </p>}
         {vouchers.length > 0 && (
-          <div className="checkout-voucher-chips">
+          <div className="checkout-voucher-chips" role="group" aria-label="Chọn mã giảm giá">
             {vouchers.map(voucher => {
-              const eligible = subtotal >= Number(voucher.minOrderSubtotal)
-              const selected = manualCode === voucher.code
-              const discount = voucher.discountType === 'PERCENT'
+              const eligible = voucherDiscount(voucher, subtotal) > 0
+              const selected = eligible && selectedCode === voucher.code
+              const isBest = eligible && best?.code === voucher.code
+              const discountText = voucher.discountType === 'PERCENT'
                 ? `Giảm ${voucherPercentage.format(voucher.discountValue)}%`
                 : `Giảm ${formatVND(voucher.discountValue)}`
               return (
@@ -213,11 +215,17 @@ function CheckoutVoucher({ code, error, vouchers, subtotal, busy, onCodeChange }
                   disabled={busy || !eligible}
                   aria-pressed={selected}
                   className={`checkout-voucher-chip${selected ? ' is-active' : ''}`}
-                  onClick={() => onCodeChange(selected ? '' : voucher.code)}
+                  onClick={() => onCodeChange(isBest || selected ? '' : voucher.code)}
                   title={voucher.description}
                 >
-                  <strong>{voucher.code}</strong> · {discount}
-                  {voucher.discountType === 'PERCENT' && voucher.maxDiscountAmount != null && `, tối đa ${formatVND(voucher.maxDiscountAmount)}`}
+                  <span className="checkout-voucher-chip__top">
+                    <strong>{voucher.code}</strong>
+                    {isBest && <span className="checkout-voucher-badge">Cao nhất</span>}
+                  </span>
+                  <span>
+                    {discountText}
+                    {voucher.discountType === 'PERCENT' && voucher.maxDiscountAmount != null && `, tối đa ${formatVND(voucher.maxDiscountAmount)}`}
+                  </span>
                   {Number(voucher.minOrderSubtotal) > 0 && <span>Đơn từ {formatVND(voucher.minOrderSubtotal)}</span>}
                 </button>
               )
@@ -462,11 +470,17 @@ export default function CheckoutPage() {
       ward: String(rawShipping.ward || '').trim(),
       addressLine: String(rawShipping.addressLine || '').trim(),
     }
+    const effectiveVoucherCode = !snapshot && availableVouchers.length > 0
+      ? (() => {
+        const selection = resolveVoucherSelection(availableVouchers, voucherSubtotal, overrideVoucherCode)
+        return selection.isAuto ? null : (selection.selectedCode || null)
+      })()
+      : (overrideVoucherCode.trim() || null)
     const payload = {
       ...base,
       cartVersion: overrideCartVersion,
       shipping: normalizedShipping,
-      voucherCode: overrideVoucherCode.trim() || null,
+      voucherCode: effectiveVoucherCode,
       replacesQuoteId: loadedDraftId.current,
     }
     const { data } = await orderApi.quote(payload)

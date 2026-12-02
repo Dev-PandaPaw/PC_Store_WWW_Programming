@@ -196,16 +196,19 @@
 .checkout-voucher__code + .checkout-voucher__chevron { margin-left: 0; }
 .checkout-voucher[open] .checkout-voucher__chevron { transform: rotate(180deg); }
 .checkout-voucher__body { padding: 2px 14px 14px; }
-.checkout-voucher-box { display: flex; gap: 10px; align-items: center; }
-.checkout-voucher-box > input { flex: 1; min-width: 0; border: 1px solid #d7e0eb; border-radius: 10px; padding: 11px 14px; font-size: 14px; text-transform: uppercase; }
-.checkout-voucher-box > input[aria-invalid="true"] { border-color: #be123c; }
-.checkout-voucher-help, .checkout-voucher-error { margin: 0.45rem 0 0; font-size: 0.8rem; color: #475569; }
+.checkout-voucher-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.checkout-voucher-help, .checkout-voucher-error { margin: 0; font-size: 0.8rem; color: #475569; }
 .checkout-voucher-error { color: #9f1239; }
-.checkout-voucher-clear { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 12px; color: #475569; background: #f8fafc; white-space: nowrap; cursor: pointer; }
-.checkout-voucher-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.checkout-voucher-chip { padding: 7px 12px; border: 1px dashed #93c5fd; border-radius: 8px; background: #f8fafc; color: #1e3a8a; font-size: 12px; cursor: pointer; text-align: left; }
-.checkout-voucher-chip.is-active { background: #dbeafe; border-style: solid; border-color: #2563eb; }
+.checkout-voucher-clear { padding: 6px 10px; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 12px; font-weight: 600; color: #1d4ed8; background: #eff6ff; white-space: nowrap; cursor: pointer; }
+.checkout-voucher-clear:disabled { opacity: 0.55; cursor: not-allowed; }
+.checkout-voucher-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.checkout-voucher-chip { padding: 8px 12px; border: 1px dashed #93c5fd; border-radius: 8px; background: #f8fafc; color: #1e3a8a; font-size: 12px; cursor: pointer; text-align: left; transition: border-color 0.15s, background-color 0.15s; }
+.checkout-voucher-chip:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.checkout-voucher-chip.is-active { background: #dbeafe; border-style: solid; border-color: #2563eb; box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.2); }
+.checkout-voucher-chip:disabled { opacity: 0.5; border-color: #cbd5e1; color: #64748b; cursor: not-allowed; }
 .checkout-voucher-chip > span { display: block; margin-top: 0.2rem; }
+.checkout-voucher-chip > .checkout-voucher-chip__top { display: flex; align-items: center; gap: 6px; margin-top: 0; }
+.checkout-voucher-badge { padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #ffffff; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
 .checkout-discount-row { color: #15803d; }
 .checkout-reconfirm-banner { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; margin: 16px 0; border-radius: 12px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
 .checkout-reconfirm-banner > svg { flex-shrink: 0; margin-top: 2px; }

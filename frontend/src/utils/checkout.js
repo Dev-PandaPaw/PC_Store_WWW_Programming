@@ -93,23 +93,52 @@ export function voucherOrderSubtotal(selectedItems) {
   }, 0)
 }
 
+export function voucherDiscount(voucher, subtotal, now = Date.now()) {
+  if (!voucher || subtotal < Number(voucher.minOrderSubtotal ?? 0) || Date.parse(voucher.expiresAt) <= now) {
+    return 0
+  }
+
+  let discount = Math.round(Number(voucher.discountValue))
+  if (voucher.discountType === 'PERCENT') {
+    const rateInBasisPoints = Math.round(Number(voucher.discountValue) * 100)
+    discount = Math.round(subtotal * rateInBasisPoints / 10_000)
+    if (voucher.maxDiscountAmount != null) {
+      discount = Math.min(discount, Math.round(Number(voucher.maxDiscountAmount)))
+    }
+  }
+  return Math.max(0, Math.min(discount, subtotal))
+}
+
 export function automaticVoucher(vouchers, subtotal, now = Date.now()) {
   let best = null
   for (const voucher of vouchers) {
-    if (subtotal < Number(voucher.minOrderSubtotal) || Date.parse(voucher.expiresAt) <= now) continue
-
-    let discount = Math.round(Number(voucher.discountValue))
-    if (voucher.discountType === 'PERCENT') {
-      const rateInBasisPoints = Math.round(Number(voucher.discountValue) * 100)
-      discount = Math.round(subtotal * rateInBasisPoints / 10_000)
-      if (voucher.maxDiscountAmount != null) {
-        discount = Math.min(discount, Math.round(Number(voucher.maxDiscountAmount)))
-      }
-    }
-    discount = Math.min(discount, subtotal)
+    const discount = voucherDiscount(voucher, subtotal, now)
     if (discount > (best?.discount ?? 0)) best = { code: voucher.code, discount }
   }
   return best
+}
+
+export function resolveVoucherSelection(vouchers = [], subtotal = 0, requestedCode = '', now = Date.now()) {
+  const best = automaticVoucher(vouchers, subtotal, now)
+  const normalized = String(requestedCode || '').trim().toUpperCase()
+  const manual = normalized ? vouchers.find(voucher => voucher.code === normalized) : null
+  const manualDiscount = manual ? voucherDiscount(manual, subtotal, now) : 0
+
+  if (manual && manualDiscount > 0 && manual.code !== best?.code) {
+    return {
+      best,
+      selectedCode: manual.code,
+      discount: manualDiscount,
+      isAuto: false,
+    }
+  }
+
+  return {
+    best,
+    selectedCode: best?.code ?? '',
+    discount: best?.discount ?? 0,
+    isAuto: Boolean(best),
+  }
 }
 
 export function checkoutDraftSelection(request) {
