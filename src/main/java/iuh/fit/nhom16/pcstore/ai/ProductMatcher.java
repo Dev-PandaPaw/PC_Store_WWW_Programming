@@ -31,9 +31,20 @@ public final class ProductMatcher {
             return switch (keyword) {
                 case "wireless" -> text.matches(".*(wireless|khongday|bluetooth).*");
                 case "white" -> text.contains("white") || text.contains("trang");
+                case "curved" -> curvedMonitor(product);
+                case "ultrawide" -> product.category().equals("monitor")
+                        && (text.contains("ultrawide") || text.contains("21:9") || text.contains("32:9"));
                 default -> text.contains(keyword);
             };
         });
+    }
+    private static boolean curvedMonitor(StoreProduct product) {
+        if (!product.category().equals("monitor")) return false;
+        // "Cổng hình ảnh" also normalizes to "cong"; use the model name or curvature facts.
+        if (CriteriaParser.normalize(product.name()).matches(".*\\b(cong|curved)\\b.*")) return true;
+        return product.technicalSpecs().stream().anyMatch(spec ->
+                CriteriaParser.normalize(spec.label()).matches(".*(ban kinh cong|do cong|curvature).*")
+                && spec.value().matches(".*[1-9][0-9]{2,3}.*"));
     }
     public static List<StoreProduct> candidates(List<StoreProduct> products, ProductCriteria criteria) {
         List<StoreProduct> pool = products.stream().filter(p -> matches(p,criteria)).toList();

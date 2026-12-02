@@ -46,6 +46,7 @@ public class BuildShowroomController {
     }
 
     private record ReferencePart(String slug, String category, String brand, String name, String source,
+                                 String image, String imageSource,
                                  Map<String, Object> facts) {
         UUID id() {
             return UUID.nameUUIDFromBytes(("pixelcore:showroom:" + slug).getBytes(StandardCharsets.UTF_8));
@@ -53,7 +54,7 @@ public class BuildShowroomController {
 
         Item item() {
             var product = new StoreProduct(id().toString(), "showroom-" + slug, slug, name, category, brand,
-                    "", 0, 0, List.of(), 0, "products/catalog-" + category + ".svg");
+                    "", 0, 0, List.of(), 0, image);
             var verified = new java.util.LinkedHashMap<>(facts);
             verified.put("verified_fields", List.copyOf(facts.keySet()));
             return new Item(id(), product, "PREVIEW", 0, 0, (String) facts.get("socket"), verified, "verified");

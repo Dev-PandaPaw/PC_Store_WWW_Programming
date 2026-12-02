@@ -2,6 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { resolveProductImage } from '../../assets/productImages'
 import { monitorProfiles } from './modelProfiles'
+import { monitorCabinet, monitorSurface } from './monitorGeometry'
 
 export const deskHeight = .74
 export const deskCasePosition = [.45, deskHeight, -.012]
@@ -188,12 +189,27 @@ export function createMonitor(product, draw) {
   }
   const cabinetCenter = clearance + cabinetHeight / 2
   const screenCenter = clearance + cabinetHeight - .006 - height / 2
-  block(root, frame, [cabinetWidth, cabinetHeight, .014], [0, cabinetCenter, .009], .003)
-  block(root, frame, [cabinetWidth * .68, cabinetHeight * .68, cabinetDepth - .014],
-    [0, cabinetCenter - .012, .016 - (cabinetDepth + .014) / 2], .012)
-  block(root, glassEdge, [cabinetWidth - .003, height + .008, .002], [0, screenCenter, .016], .001)
+  const radius = (profile.curvature || 0) / 1000
+  if (radius > 0) {
+    const cabinet = new T.Mesh(monitorCabinet(cabinetWidth, cabinetHeight, radius), frame)
+    cabinet.position.set(0, cabinetCenter, .015)
+    cabinet.castShadow = cabinet.receiveShadow = true
+    root.add(cabinet)
+    const bezel = new T.Mesh(monitorSurface(cabinetWidth - .003, height + .008, radius), glassEdge)
+    bezel.position.set(0, screenCenter, .016)
+    root.add(bezel)
+    const sag = radius * (1 - Math.cos(cabinetWidth / (2 * radius)))
+    const rearDepth = Math.max(.025, cabinetDepth - sag - .025)
+    block(root, frame, [cabinetWidth * .48, cabinetHeight * .6, rearDepth],
+      [0, cabinetCenter - .012, -.010 - rearDepth / 2], .009)
+  } else {
+    block(root, frame, [cabinetWidth, cabinetHeight, .014], [0, cabinetCenter, .009], .003)
+    block(root, frame, [cabinetWidth * .68, cabinetHeight * .68, cabinetDepth - .014],
+      [0, cabinetCenter - .012, .016 - (cabinetDepth + .014) / 2], .012)
+    block(root, glassEdge, [cabinetWidth - .003, height + .008, .002], [0, screenCenter, .016], .001)
+  }
   const face = new T.MeshBasicMaterial({ map: screenTexture(profile.photo, draw) })
-  const screen = new T.Mesh(new T.PlaneGeometry(width, height), face)
+  const screen = new T.Mesh(monitorSurface(width, height, radius), face)
   screen.position.set(0, screenCenter, .0171)
   root.add(screen)
   block(root, material(white ? '#7b8287' : '#8d969e'), [.023, .002, .0005], [0, clearance + .006, .0164])

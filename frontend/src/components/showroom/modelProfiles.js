@@ -44,6 +44,7 @@ export const caseProfiles = {
 }
 
 export const gpuProfiles = {
+  'asus-prime-rtx-5080-oc-16gb': { fans: 3, finish: '#292c30', detail: '#656b72', label: 'ASUS PRIME  |  GEFORCE RTX' },
   'sapphire-pulse-rx-6600': { fans: 2, finish: '#232326', detail: '#b12930', label: 'SAPPHIRE  |  PULSE', pulse: true, length: 193 },
   'sapphire-pulse-rx-7600': { fans: 2, finish: '#212123', detail: '#ab2834', label: 'SAPPHIRE  |  PULSE', pulse: true },
   'sapphire-pulse-rx-9070-xt': { fans: 3, finish: '#28292c', detail: '#9f2530', label: 'SAPPHIRE  |  PULSE', pulse: true },
@@ -64,6 +65,26 @@ export const gpuProfiles = {
 // Panel and cabinet measurements are millimetres. The preview image is the
 // active display region cropped from the corresponding local catalog photo.
 export const monitorProfiles = {
+  'samsung-odyssey-g5-34': {
+    panel: [797.22, 333.72], cabinet: [806.6, 380.9, 152.7], clearance: 94.4,
+    curvature: 1000, stand: 'wishbone', foot: [480, 272.6, 15], neck: 48,
+    photo: ['samsung-odyssey-g5-34.webp', 800, 533, 68, 86, 645, 270],
+  },
+  'gigabyte-g34wqc-a': {
+    panel: [797.22, 333.72], cabinet: [808.89, 363.45, 114.45], clearance: 125.34,
+    curvature: 1500, stand: 'wishbone', foot: [490, 234.81, 14], neck: 62,
+    photo: ['gigabyte-g34wqc-a.webp', 800, 800, 414, 345, 210, 88],
+  },
+  'msi-mag-32cq6f': {
+    panel: [697.344, 392.256], cabinet: [709.4, 419.1, 107.2], clearance: 88.1,
+    curvature: 1500, stand: 'polygon', foot: [300, 249.8, 16], neck: 52,
+    photo: ['msi-mag-32cq6f.webp', 800, 640, 165, 98, 480, 270],
+  },
+  'aoc-c27g2ze': {
+    cabinet: [612.37, 367.33, 73.16], clearance: 161.27,
+    curvature: 1500, stand: 'wishbone', foot: [400, 227.4, 13], neck: 52, footAccent: '#b52434',
+    photo: ['aoc-c27g2ze.webp', 800, 800, 50, 115, 696, 390],
+  },
   'asus-tuf-vg259q5a': {
     panel: [543.74, 302.62], cabinet: [559, 329, 62], clearance: 72,
     stand: 'wishbone', foot: [408, 174, 12], neck: 52,

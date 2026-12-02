@@ -1,6 +1,7 @@
 """Render a reviewed catalog manifest into a NEW migration. Never replace an applied migration."""
 import json
 import argparse
+from datetime import date
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -8,6 +9,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--manifest',default='src/main/resources/catalog/build-catalog-2026-11.json')
 parser.add_argument('--output',required=True)
 parser.add_argument('--append-sql')
+parser.add_argument('--checked-at', type=date.fromisoformat, default=date(2026, 11, 26))
 parser.add_argument('--replace',action='store_true',help='Only for an unapplied migration still being reviewed')
 args=parser.parse_args()
 if (ROOT/args.output).exists() and not args.replace:
@@ -48,6 +50,7 @@ LABELS={
  'ram_type':'Chuẩn RAM','ram_gb':'RAM (GB)','storage_gb':'Lưu trữ (GB)','cpu':'CPU','gpu':'GPU',
  'frequency_mhz':'Tốc độ (MHz)','speed_mhz':'Tốc độ (MHz)','storage_type':'Loại ổ','bus_width':'Bus bộ nhớ',
  'jedec_speed_mts':'Tốc độ JEDEC mặc định (MT/s)','jedec_voltage_v':'Điện áp JEDEC (V)','memory_profile':'Profile bộ nhớ',
+ 'curvature_radius_mm':'Bán kính cong (mm)','aspect_ratio':'Tỉ lệ màn hình',
 }
 
 def value(v):
@@ -102,7 +105,7 @@ ON CONFLICT(product_id) DO UPDATE SET
 INSERT INTO storefront_products(product_id,catalog_key,original_price,specs,provenance,sort_order)
 SELECT p.id,'build-'||p.slug,p.price,data->'badges',jsonb_build_object(
  'technicalSpecs',data->'technicalSpecs','specSources',data->'sources','specNotes',data->'notes',
- 'specCheckedAt','2026-11-26','demoCatalog',true),200+ROW_NUMBER() OVER(ORDER BY p.slug)
+ 'specCheckedAt','2026-11-26','sourceImageUrl',data->>'imageSource','demoCatalog',true),200+ROW_NUMBER() OVER(ORDER BY p.slug)
 FROM reviewed_build_catalog r JOIN products p ON p.slug=r.data->>'slug'
 WHERE (data->>'expose')::boolean
 ON CONFLICT(product_id) DO UPDATE SET provenance=storefront_products.provenance ||
@@ -114,11 +117,13 @@ ON CONFLICT(product_id) DO UPDATE SET provenance=storefront_products.provenance 
 INSERT INTO product_images(id,product_id,storage_key,mime_type,size_bytes,sort_order,is_cover,alt_text,created_at)
 SELECT md5('pixelcore:catalog:image:'||p.slug)::uuid,p.id,
  COALESCE(data->>'image','products/catalog-'||(data->>'category')||'.svg'),
- CASE WHEN data->>'image' LIKE '%.webp' THEN 'image/webp' ELSE 'image/svg+xml' END,0,0,true,p.name,NOW()
+ CASE WHEN data->>'image' LIKE '%.webp' THEN 'image/webp' ELSE 'image/svg+xml' END,
+ COALESCE((data->>'imageSizeBytes')::bigint,0),0,true,p.name,NOW()
 FROM reviewed_build_catalog r JOIN products p ON p.slug=r.data->>'slug'
 WHERE (data->>'expose')::boolean AND NOT EXISTS(SELECT 1 FROM product_images i WHERE i.product_id=p.id)
 ON CONFLICT(id) DO NOTHING;
 '''
+sql=sql.replace("'2026-11-26'", "'"+args.checked_at.isoformat()+"'")
 if args.append_sql: sql+='\n'+(ROOT/args.append_sql).read_text(encoding='utf-8')
 (ROOT/args.output).write_text(sql,encoding='utf-8')
 print(f'{Path(args.output).name}: {len(rows)} records; {sum(r["new"] for r in rows)} new demo products')
