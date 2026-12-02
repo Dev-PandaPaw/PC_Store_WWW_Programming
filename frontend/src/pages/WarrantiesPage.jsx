@@ -5,11 +5,13 @@ import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../contexts/authContextStore'
 import { fetchAddresses } from '../services/identity'
 import {
+  MAX_WARRANTY_IMAGES,
   WARRANTY_ISSUE_OPTIONS,
   WARRANTY_SERVICE_OPTIONS,
   WARRANTY_STATUS_LABELS,
   WARRANTY_STATUS_TONES,
   extractWarrantyError,
+  validateWarrantyImageFile,
   warrantyApi,
 } from '../services/warranties'
 import { formatFullAddress } from '../utils/addresses'
@@ -66,6 +68,7 @@ export default function WarrantiesPage() {
     imageUrls: [],
   })
   const [uploadingImage, setUploadingImage] = useState(false)
+  const [imageError, setImageError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Request detail modal/drawer
@@ -110,6 +113,7 @@ export default function WarrantiesPage() {
 
   const openCreateForm = useCallback((item) => {
     setError('')
+    setImageError('')
     setNotice('')
     const defaultAddr = savedAddresses.find(a => a.isDefault) || savedAddresses[0]
     const profileAddress = defaultAddr
@@ -162,22 +166,48 @@ export default function WarrantiesPage() {
   }
 
   const handleImageUpload = async (e) => {
-    const file = e.target.files?.[0]
+    const files = Array.from(e.target.files || [])
     e.target.value = ''
-    if (!file || uploadingImage) return
-    if (form.imageUrls.length >= 5) {
-      setError('Chỉ được đính kèm tối đa 5 hình ảnh minh họa.')
+    if (files.length === 0 || uploadingImage) return
+
+    const remainingSlots = MAX_WARRANTY_IMAGES - form.imageUrls.length
+    if (remainingSlots <= 0) {
+      setImageError(`Chỉ được đính kèm tối đa ${MAX_WARRANTY_IMAGES} hình ảnh minh họa.`)
       return
     }
-    setError('')
+
+    const queue = files.slice(0, remainingSlots)
+    let uploadFailure = files.length > remainingSlots
+      ? `Chỉ được đính kèm tối đa ${MAX_WARRANTY_IMAGES} hình ảnh minh họa.`
+      : ''
+
+    setImageError('')
     setUploadingImage(true)
     try {
-      const { data } = await warrantyApi.uploadImage(file)
-      if (data?.url) {
-        setForm(prev => ({ ...prev, imageUrls: [...prev.imageUrls, data.url] }))
+      for (const file of queue) {
+        const validationError = validateWarrantyImageFile(file)
+        if (validationError) {
+          uploadFailure = validationError
+          continue
+        }
+        try {
+          const { data } = await warrantyApi.uploadImage(file)
+          if (data?.url) {
+            setForm(prev => (
+              prev.imageUrls.includes(data.url)
+                ? prev
+                : { ...prev, imageUrls: [...prev.imageUrls, data.url] }
+            ))
+          } else {
+            uploadFailure = 'Không nhận được đường dẫn ảnh từ hệ thống.'
+          }
+        } catch (err) {
+          uploadFailure = extractWarrantyError(err, 'Tải ảnh minh họa thất bại.')
+        }
       }
-    } catch (err) {
-      setError(extractWarrantyError(err, 'Tải ảnh minh họa thất bại.'))
+      if (uploadFailure) {
+        setImageError(uploadFailure)
+      }
     } finally {
       setUploadingImage(false)
     }
@@ -477,23 +507,28 @@ export default function WarrantiesPage() {
               </label>
 
               <div className="warranty-field warranty-field--wide">
-                <span>Ảnh minh họa lỗi (JPG/PNG/WEBP, tối đa 5 ảnh)</span>
+                <span>Ảnh minh họa lỗi (JPG/PNG/WEBP, tối đa {MAX_WARRANTY_IMAGES} ảnh)</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <label className="warranty-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <label
+                    className={`warranty-btn${uploadingImage || form.imageUrls.length >= MAX_WARRANTY_IMAGES ? ' is-disabled' : ''}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
                     <Upload size={15} />
                     <span>{uploadingImage ? 'Đang tải ảnh...' : 'Chọn ảnh từ máy'}</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
-                      disabled={uploadingImage || form.imageUrls.length >= 5}
+                      multiple
+                      disabled={uploadingImage || form.imageUrls.length >= MAX_WARRANTY_IMAGES}
                       onChange={handleImageUpload}
                       style={{ display: 'none' }}
                     />
                   </label>
                   <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 400 }}>
-                    Đã đính kèm {form.imageUrls.length}/5 ảnh
+                    Đã đính kèm {form.imageUrls.length}/{MAX_WARRANTY_IMAGES} ảnh
                   </span>
                 </div>
+                {imageError && <p className="warranty-field__error" role="alert">{imageError}</p>}
                 {form.imageUrls.length > 0 && (
                   <div className="warranty-images">
                     {form.imageUrls.map((url, idx) => (
@@ -502,10 +537,13 @@ export default function WarrantiesPage() {
                         <button
                           type="button"
                           aria-label="Xóa ảnh"
-                          onClick={() => setForm(f => ({
-                            ...f,
-                            imageUrls: f.imageUrls.filter(item => item !== url),
-                          }))}
+                          onClick={() => {
+                            setImageError('')
+                            setForm(f => ({
+                              ...f,
+                              imageUrls: f.imageUrls.filter(item => item !== url),
+                            }))
+                          }}
                         >
                           ×
                         </button>

@@ -193,7 +193,8 @@
   color: #b91c1c;
 }
 
-.warranty-btn:disabled {
+.warranty-btn:disabled,
+.warranty-btn.is-disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -224,6 +225,13 @@
 
 .warranty-field--wide {
   grid-column: 1 / -1;
+}
+
+.warranty-field__error {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #b91c1c;
 }
 
 .warranty-field input,

@@ -67,6 +67,11 @@ public class WarrantyService {
     }
 
     @Transactional(readOnly = true)
+    public void verifyCustomer(UUID actorId) {
+        actors.require(actorId, "CUSTOMER");
+    }
+
+    @Transactional(readOnly = true)
     public List<EligibleWarrantyItem> listEligibleItems(UUID actorId) {
         actors.require(actorId, "CUSTOMER");
         List<Order> orders = orderRepository.deliveredOrCompletedOrders(actorId);

@@ -1,4 +1,4 @@
-import http, { ensureCsrfToken } from './http'
+import http, { ensureCsrfToken } from './http.js'
 
 export const WARRANTY_STATUS_LABELS = {
   SUBMITTED: 'Đã gửi yêu cầu',
@@ -76,6 +76,23 @@ export const ADMIN_WARRANTY_TRANSITIONS = {
   CANCELLED: [],
 }
 
+export const MAX_WARRANTY_IMAGES = 5
+export const MAX_WARRANTY_IMAGE_BYTES = 5 * 1024 * 1024
+const ALLOWED_WARRANTY_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
+
+export function validateWarrantyImageFile(file) {
+  if (!file || file.size <= 0) {
+    return 'Vui lòng chọn tệp ảnh hợp lệ.'
+  }
+  if (file.size > MAX_WARRANTY_IMAGE_BYTES) {
+    return 'Kích thước ảnh minh họa tối đa 5 MB.'
+  }
+  if (file.type && !ALLOWED_WARRANTY_IMAGE_TYPES.has(file.type.toLowerCase())) {
+    return 'Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WEBP.'
+  }
+  return ''
+}
+
 export function extractWarrantyError(error, fallback = 'Không thể xử lý yêu cầu bảo hành. Vui lòng thử lại.') {
   const data = error?.response?.data
   if (data?.invalidParams && typeof data.invalidParams === 'object') {
@@ -84,7 +101,7 @@ export function extractWarrantyError(error, fallback = 'Không thể xử lý y�
       return String(first)
     }
   }
-  return data?.detail || data?.message || error?.message || fallback
+  return data?.detail || data?.error?.message || data?.message || error?.message || fallback
 }
 
 export const warrantyApi = {

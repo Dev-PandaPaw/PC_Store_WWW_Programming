@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -85,13 +86,13 @@ public class WarrantyController {
         return warrantyService.cancelRequest(actors.resolve(auth, request.getSession()), id, body);
     }
 
-    @PostMapping("/images")
+    @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, String>> uploadImage(
             Authentication auth,
             HttpServletRequest request,
             @RequestParam("file") MultipartFile file
     ) {
-        actors.require(actors.resolve(auth, request.getSession()), "CUSTOMER");
+        warrantyService.verifyCustomer(actors.resolve(auth, request.getSession()));
         String url = imageStorage.store(file);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("url", url));
     }

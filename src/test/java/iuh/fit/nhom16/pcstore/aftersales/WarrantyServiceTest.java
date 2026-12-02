@@ -32,6 +32,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
@@ -362,6 +363,14 @@ class WarrantyServiceTest {
         MockMultipartFile fakeHtml = new MockMultipartFile("file", "xss.html", "text/html", "<script>alert(1)</script>".getBytes());
         assertThrows(OrderException.class, () -> storage.store(fakeHtml));
         assertThrows(OrderException.class, () -> storage.load("../etc/passwd"));
+
+        assertDoesNotThrow(() -> service.verifyCustomer(customerId));
+        assertThrows(OrderException.class, () -> service.verifyCustomer(adminId));
+        Transactional verifyTx = WarrantyService.class
+                .getMethod("verifyCustomer", UUID.class)
+                .getAnnotation(Transactional.class);
+        assertNotNull(verifyTx);
+        assertTrue(verifyTx.readOnly());
 
         AtomicReference<String> subjectRef = new AtomicReference<>();
         JavaMailSenderImpl workingSender = new JavaMailSenderImpl() {

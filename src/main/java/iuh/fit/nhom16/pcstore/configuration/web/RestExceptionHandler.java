@@ -20,7 +20,18 @@ import iuh.fit.nhom16.pcstore.cart.exception.CartException;
 public class RestExceptionHandler {
     // Multipart limits can be raised before a controller is selected, so scoped AI advice cannot handle them.
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
-    public org.springframework.http.ResponseEntity<?> oversizedUpload(org.springframework.web.multipart.MaxUploadSizeExceededException error) {
+    public org.springframework.http.ResponseEntity<?> oversizedUpload(
+            org.springframework.web.multipart.MaxUploadSizeExceededException error,
+            jakarta.servlet.http.HttpServletRequest request
+    ) {
+        if (request != null && request.getRequestURI().startsWith("/api/warranties")) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                    org.springframework.http.HttpStatusCode.valueOf(413),
+                    "Kích thước ảnh minh họa tối đa 5 MB.");
+            problem.setTitle("Warranty image upload failed");
+            problem.setProperty("errorCode", "WARRANTY_IMAGE_TOO_LARGE");
+            return org.springframework.http.ResponseEntity.status(413).body(problem);
+        }
         return org.springframework.http.ResponseEntity.status(413).body(Map.of("error",Map.of(
                 "code","ATTACHMENT_TOO_LARGE","message","File tải lên quá lớn. File thông số trong chat tối đa 5 MB.")));
     }
