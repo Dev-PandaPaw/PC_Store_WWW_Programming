@@ -3743,38 +3743,6 @@
           ]
         },
         {
-          "name": "Gợi ý sản phẩm khám phá (Semantic Discover)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/recommendations/discover",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "recommendations",
-                "discover"
-              ]
-            },
-            "description": ""
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Đăng xuất Admin (Dọn sạch phiên cuối chuỗi)",
           "request": {
             "method": "POST",

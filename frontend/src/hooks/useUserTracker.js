@@ -12,8 +12,10 @@ export function useCatalogInteraction(interactionId) {
   const lastRecordedInteraction = useRef()
 
   useEffect(() => {
-    if (loading || !interactionId || lastRecordedInteraction.current === interactionId) return
-    lastRecordedInteraction.current = interactionId
+    if (loading || !accountId || !interactionId) return
+    const previous = lastRecordedInteraction.current
+    if (previous?.accountId === accountId && previous.interactionId === interactionId) return
+    lastRecordedInteraction.current = { accountId, interactionId }
     recordCatalogInteraction(accountId)
   }, [accountId, interactionId, loading])
 }

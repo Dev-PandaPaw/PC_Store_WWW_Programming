@@ -8,9 +8,9 @@ Thư mục này chứa trọn bộ **Postman Collection v2.1**, **Environment**,
 
 | Tệp | Mô tả |
 |---|---|
-| [PixelCore_PC_Store.postman_collection.json](./PixelCore_PC_Store.postman_collection.json) | Collection chuẩn Postman v2.1 gồm **9 nhóm chức năng, 87 requests, 128 assertions (`pm.test`)**, bao phủ đầy đủ luồng thành công (`200/201/204`), luồng có đăng nhập gắn `userId`, phân quyền RBAC (`403`) và các trường hợp lỗi (`400/401/403/404/409`). |
+| [PixelCore_PC_Store.postman_collection.json](./PixelCore_PC_Store.postman_collection.json) | Collection chuẩn Postman v2.1 gồm **9 nhóm chức năng, 86 requests, 127 assertions (`pm.test`)**, bao phủ đầy đủ luồng thành công (`200/201/204`), luồng có đăng nhập gắn `userId`, phân quyền RBAC (`403`) và các trường hợp lỗi (`400/401/403/404/409`). |
 | [PixelCore_Local.postman_environment.json](./PixelCore_Local.postman_environment.json) | Bộ biến môi trường cho `http://localhost:8080`, tài khoản Customer (`vovantester@gmail.com`), tài khoản Admin (`admin@pcstore.vn`) và các biến động (`xsrfToken`, `customerUserId`, `createdAddressId`, `createdBlogSlug`, `cartVersion`...). |
-| [results/TEST_REPORT.md](./results/TEST_REPORT.md) | Báo cáo chi tiết kết quả chạy thực tế **87/87 PASS (128/128 assertions)**. |
+| [results/TEST_REPORT.md](./results/TEST_REPORT.md) | Báo cáo của lần chạy trước khi bỏ gợi ý cho khách vãng lai, đạt **87/87 PASS (128/128 assertions)**. |
 | [results/postman-test-summary.json](./results/postman-test-summary.json) | Tóm tắt kết quả chạy dạng JSON (đã lọc bỏ cookie/header nhạy cảm). |
 | [specs/](./specs) | Các tệp đặc tả OpenAPI YAML cho AI Advisor, Smart Search, Storefront, Recommendations, Vector Inspection. |
 
@@ -36,7 +36,7 @@ Thư mục này chứa trọn bộ **Postman Collection v2.1**, **Environment**,
 4. **Chạy toàn bộ tự động (Collection Runner):**
    - Nhấp dấu **`...`** bên cạnh tên Collection $\rightarrow$ chọn **Run collection**.
    - Bỏ tick **`Stop run if an error occurs`** (giữ nguyên không tick `Run collection without using stored cookies`).
-   - Bấm nút cam **`Start run`** để chạy tuần tự từ Folder `01` đến `09` (**87 requests / 128 assertions** PASS 100%, tự dọn sạch địa chỉ test, món giỏ test và bài viết Blog test).
+   - Bấm nút cam **`Start run`** để chạy tuần tự từ Folder `01` đến `09` (**86 requests / 127 assertions**, tự dọn sạch địa chỉ test, món giỏ test và bài viết Blog test).
 
 ---
 
@@ -64,4 +64,4 @@ npx --yes newman run "postman\PixelCore_PC_Store.postman_collection.json" -e "po
    - **5 case RBAC Phân quyền `403 Forbidden`:** Customer bị chặn khi gọi `/api/admin/users`, `/api/admin/blog/articles`, `/api/admin/catalog/products`, `/api/v1/admin/orders`, `/api/admin/warranties`, sau đó đăng xuất sạch.
 7. **07. Admin Auth, Users, Catalog & Vector Inspection (`admin@pcstore.vn`):** Đăng nhập Admin, phân trang Users, tra cứu chi tiết `vovantester@gmail.com` theo `userId`, **chặn Admin tự khóa bản thân (`400`)**, lỗi `404`, Admin Catalog & tài liệu Vector AI.
 8. **08. Admin Blog CRUD (MongoDB Atlas Live):** Kiểm tra `/mongo-status` (`pixelcore`), lỗi validation (`400`), tạo mới (`201`), **chặn trùng slug (`409 Conflict`)**, cập nhật (`200`), ẩn bài viết (`200`), xóa dọn sạch (`204`).
-9. **09. Admin Orders, Vouchers, VNPay, Warranties & AI Advisory:** Vận chuyển, Voucher, Đơn hàng (`200`/`404`), VNPay số tiền âm (`400`), Quản trị Bảo hành (`200`/`404`), Advisory & Spring AI (`200`/`400`), Semantic Discover và Đăng xuất Admin cuối chuỗi.
+9. **09. Admin Orders, Vouchers, VNPay, Warranties & AI Advisory:** Vận chuyển, Voucher, Đơn hàng (`200`/`404`), VNPay số tiền âm (`400`), Quản trị Bảo hành (`200`/`404`), Advisory & Spring AI (`200`/`400`) và Đăng xuất Admin cuối chuỗi.

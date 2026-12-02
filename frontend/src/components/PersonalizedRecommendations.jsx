@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles, ChevronLeft, ChevronRight, ShoppingCart, Check, Zap, LoaderCircle } from 'lucide-react'
-import { getGuestRecommendations, getPersonalizedRecommendations, getSimilarProducts } from '../services/recommendations'
+import { getPersonalizedRecommendations, getSimilarProducts } from '../services/recommendations'
 import { resolveProductImage } from '../assets/productImages'
 import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
@@ -12,8 +12,8 @@ import '../styles/personalized-recommendations.css'
 export default function PersonalizedRecommendations(props) {
   const { user, loading: authLoading } = useAuth() || {}
   const accountId = user?.id || user?.email
-  if (!props.productId && (authLoading || !hasCatalogInteraction(accountId))) return null
-  return <RecommendationCarousel key={accountId || ''} {...props} user={user} />
+  if (authLoading || !accountId || (!props.productId && !hasCatalogInteraction(accountId))) return null
+  return <RecommendationCarousel key={accountId} {...props} user={user} />
 }
 
 function RecommendationCarousel({
@@ -33,9 +33,6 @@ function RecommendationCarousel({
   const [addedId, setAddedId] = useState(null)
   const carouselRef = useRef(null)
   const { addItem, ready, adding, isAdding, productState, reportCartError } = useCart()
-  const isGuest = !productId && !(user?.id || user?.email)
-  const heading = isGuest ? 'Linh kiện gợi ý' : title
-  const summary = isGuest ? 'Khám phá các linh kiện trong danh mục theo mức tương đồng ngữ nghĩa.' : description
 
   useEffect(() => {
     setLoading(true)
@@ -45,11 +42,10 @@ function RecommendationCarousel({
 
     const fetchRecommendations = async () => {
       try {
-        const options = { limit, signal }
-        let results
-        if (productId) results = await getSimilarProducts(productId, options)
-        else if (isGuest) results = await getGuestRecommendations(options)
-        else results = await getPersonalizedRecommendations({ ...options, context, user })
+        const options = { limit, signal, user }
+        const results = productId
+          ? await getSimilarProducts(productId, options)
+          : await getPersonalizedRecommendations({ ...options, context })
         if (!signal.aborted) setItems(results)
       } catch (err) {
         if (!signal.aborted) console.debug('[PersonalizedRecommendations] Failed to load recommendations:', err)
@@ -60,7 +56,7 @@ function RecommendationCarousel({
 
     fetchRecommendations()
     return () => controller.abort()
-  }, [productId, context, limit, user, isGuest])
+  }, [productId, context, limit, user])
 
   const scroll = direction => {
     if (carouselRef.current) {
@@ -91,14 +87,14 @@ function RecommendationCarousel({
   }
 
   return (
-    <section className={`ai-recommendations-section ${className}`} id={id} aria-label={heading}>
+    <section className={`ai-recommendations-section ${className}`} id={id} aria-label={title}>
       <div className="ai-recommendations__head">
         <div>
           <div className="ai-recommendations__eyebrow">
             <Sparkles size={13} /> {eyebrow}
           </div>
-          <h2 className="ai-recommendations__title">{heading}</h2>
-          {summary && <p className="ai-recommendations__desc">{summary}</p>}
+          <h2 className="ai-recommendations__title">{title}</h2>
+          {description && <p className="ai-recommendations__desc">{description}</p>}
         </div>
 
         <div className="ai-recommendations__controls">
@@ -181,7 +177,7 @@ function RecommendationCarousel({
                           <span />
                         )}
                         <span className={`ai-rec-card__match-badge ${badgeClass}`}>
-                          <Zap size={11} /> {isGuest ? 'Tương đồng' : 'Phù hợp'} {percent}%
+                          <Zap size={11} /> Phù hợp {percent}%
                         </span>
                       </div>
 

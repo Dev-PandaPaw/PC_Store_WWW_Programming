@@ -1,10 +1,11 @@
 const interactions = new Set()
 
 function interactionScope(accountId) {
-  return accountId ? `account:${encodeURIComponent(accountId)}` : 'guest'
+  return `account:${encodeURIComponent(accountId)}`
 }
 
 export function recordCatalogInteraction(accountId) {
+  if (!accountId) return
   const scope = interactionScope(accountId)
   interactions.add(scope)
   try {
@@ -13,6 +14,7 @@ export function recordCatalogInteraction(accountId) {
 }
 
 export function hasCatalogInteraction(accountId) {
+  if (!accountId) return false
   const scope = interactionScope(accountId)
   if (interactions.has(scope)) return true
   try {

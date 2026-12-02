@@ -3,7 +3,9 @@ import { resolveProductImage } from '../assets/productImages'
 
 const RECOMMENDATION_TIMEOUT_MS = 30000
 
-function isUserLoggedIn() {
+function isUserLoggedIn(user) {
+  if (user !== undefined) return Boolean(user?.id || user?.email)
+
   try {
     const cached = localStorage.getItem('pc_auth_user')
     if (!cached) return false
@@ -47,8 +49,7 @@ function extractRecommendationItems(data) {
 export async function getPersonalizedRecommendations(options = {}) {
   const { limit = 6, context = 'home', user = undefined, authLoading = false, signal } = options
 
-  const hasUser = user !== undefined ? Boolean(user?.id || user?.email) : isUserLoggedIn()
-  if (!hasUser || authLoading) {
+  if (authLoading || !isUserLoggedIn(user)) {
     return []
   }
 
@@ -75,23 +76,10 @@ export async function getPersonalizedRecommendations(options = {}) {
   return []
 }
 
-export async function getGuestRecommendations({ limit = 6, signal } = {}) {
-  try {
-    const response = await http.get('/v1/recommendations/discover', { timeout: RECOMMENDATION_TIMEOUT_MS, signal })
-    return extractRecommendationItems(response.data)
-      .filter(item => Number.isFinite(item.similarityScore))
-      .slice(0, limit)
-      .map(item => formatProduct(item))
-  } catch (err) {
-    if (!signal?.aborted) console.debug('[Recommendations] Failed to load guest recommendations:', err.message)
-    return []
-  }
-}
-
 export async function getSimilarProducts(productId, options = {}) {
-  const { limit = 4, signal } = options
+  const { limit = 4, user, authLoading = false, signal } = options
 
-  if (!productId) {
+  if (!productId || authLoading || !isUserLoggedIn(user)) {
     return []
   }
 

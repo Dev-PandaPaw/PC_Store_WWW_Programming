@@ -25,22 +25,27 @@ test('an interaction survives a refresh in the same tab and is scoped to the cur
   beforeInteraction.recordCatalogInteraction()
   beforeInteraction.recordCatalogInteraction('account-a')
   const afterRefresh = loadInteractionSession(sessionStorage)
-  assert.equal(afterRefresh.hasCatalogInteraction(), true)
+  assert.equal(afterRefresh.hasCatalogInteraction(), false)
   assert.equal(afterRefresh.hasCatalogInteraction('account-a'), true)
   assert.equal(afterRefresh.hasCatalogInteraction('account-b'), false)
-  assert.deepEqual([...storage.values()], ['1', '1'])
+  assert.deepEqual([...storage], [['pc_catalog_interaction:account:account-a', '1']])
 })
 
-test('recognizes a search recorded by the earlier version in the same tab', () => {
-  const storage = new Map([['pc_catalog_search:guest', '1']])
+test('reads legacy searches for accounts and ignores old guest flags', () => {
+  const storage = new Map([
+    ['pc_catalog_search:guest', '1'],
+    ['pc_catalog_interaction:guest', '1'],
+    ['pc_catalog_search:account:account-a', '1'],
+  ])
   const session = loadInteractionSession({ getItem: key => storage.get(key) })
-  assert.equal(session.hasCatalogInteraction(), true)
-  assert.equal(session.hasCatalogInteraction('account-a'), false)
+  assert.equal(session.hasCatalogInteraction(), false)
+  assert.equal(session.hasCatalogInteraction('account-a'), true)
+  assert.equal(session.hasCatalogInteraction('account-b'), false)
 })
 
 test('an interaction still enables recommendations in memory when storage is unavailable', () => {
   const session = loadInteractionSession(undefined)
-  assert.equal(session.hasCatalogInteraction(), false)
-  session.recordCatalogInteraction()
-  assert.equal(session.hasCatalogInteraction(), true)
+  assert.equal(session.hasCatalogInteraction('account-a'), false)
+  session.recordCatalogInteraction('account-a')
+  assert.equal(session.hasCatalogInteraction('account-a'), true)
 })

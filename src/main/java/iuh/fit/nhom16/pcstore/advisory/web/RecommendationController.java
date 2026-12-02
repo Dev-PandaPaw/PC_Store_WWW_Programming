@@ -32,18 +32,11 @@ public class RecommendationController {
                 .body(recommendations.personalized(accounts.requireActiveUser(authentication),selectedProductIds));
     }
 
-    @GetMapping("/api/v1/recommendations/discover")
-    public ResponseEntity<ProductSemanticRecommendationService.Result> discover() {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(recommendations.discover());
-    }
-
-
     // controller tìm kiếm các sản phẩm tương tự đang xem
     @GetMapping("/api/v1/recommendations/similar/{productId}")
-    public ResponseEntity<?> similar(@PathVariable UUID productId,
+    public ResponseEntity<?> similar(Authentication authentication, @PathVariable UUID productId,
             @RequestParam(defaultValue="") List<UUID> selectedProductIds) {
+        accounts.requireActiveUser(authentication);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(recommendations.similar(productId,selectedProductIds));

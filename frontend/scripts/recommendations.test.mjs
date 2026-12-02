@@ -29,25 +29,8 @@ test('returns empty list when user is not logged in without calling API or stati
 
   const result = await api.getPersonalizedRecommendations({ user: null, authLoading: false })
   assert.deepEqual([...result], [])
+  assert.deepEqual([...(await api.getSimilarProducts('prod-1', { user: null }))], [])
   assert.equal(called, 0)
-})
-
-test('loads public semantic suggestions for a guest with scores from the service', async () => {
-  const calls = []
-  const api = loadRecommendations({
-    get: async path => {
-      calls.push(path)
-      return { data: { products: [
-        { product: { id: 'ram-1' }, similarityScore: 0.84 },
-        { product: { id: 'ssd-without-score' } },
-        { product: { id: 'ssd-1' }, similarityScore: 0.78 },
-      ] } }
-    },
-  })
-
-  const products = await api.getGuestRecommendations({ limit: 2 })
-  assert.deepEqual(calls, ['/v1/recommendations/discover'])
-  assert.deepEqual(Array.from(products, product => [product.id, product.similarityPercent]), [['ram-1', 84], ['ssd-1', 78]])
 })
 
 test('returns empty list when personalized API fails instead of static fallback', async () => {
@@ -75,7 +58,7 @@ test('returns empty list when similar API fails instead of static fallback', asy
     },
   }, storage)
 
-  const result = await api.getSimilarProducts('prod-1', { limit: 4 })
+  const result = await api.getSimilarProducts('prod-1', { limit: 4, user: { id: 'user-1' } })
   assert.deepEqual([...result], [])
 })
 
@@ -105,7 +88,7 @@ test('a missing similar product does not block personalized recommendations', as
     },
   })
 
-  assert.equal((await api.getSimilarProducts('missing')).length, 0)
+  assert.equal((await api.getSimilarProducts('missing', { user: { id: 'user-1' } })).length, 0)
   assert.equal((await api.getPersonalizedRecommendations({ user: { id: 'user-1' } }))[0].id, 'cpu-1')
 })
 

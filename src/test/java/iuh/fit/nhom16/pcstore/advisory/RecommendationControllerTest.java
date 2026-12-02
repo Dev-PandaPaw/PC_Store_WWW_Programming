@@ -60,13 +60,10 @@ class RecommendationControllerTest {
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
-    @Test void discoveryAllowsGuestsWithoutReadingAccountData() throws Exception {
-        when(service.discover()).thenReturn(new ProductSemanticRecommendationService.Result(List.of(),"no_match"));
+    @Test void guestDiscoveryEndpointIsRemoved() throws Exception {
         mvc.perform(get("/api/v1/recommendations/discover"))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
-                .andExpect(jsonPath("$.status").value("no_match"));
-        verify(service).discover();
-        verifyNoInteractions(context.getBean(UserRepository.class));
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(service);
     }
     @Test void personalizedUsesSessionIdentityAndDoesNotCachePrivateResults() throws Exception {
         mvc.perform(get("/api/v1/recommendations/personalized").with(authentication(token("CUSTOMER")))
@@ -81,14 +78,25 @@ class RecommendationControllerTest {
                 .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
-    @Test void similarIsPublicAndValidatesUuidAndContext() throws Exception {
+    @Test void similarRequiresAnActiveShopAccount() throws Exception {
+        String path="/api/v1/recommendations/similar/"+UUID.randomUUID();
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(user("unmapped"))).andExpect(status().isUnauthorized());
+        when(account.isActive()).thenReturn(false);
+        mvc.perform(get(path).with(authentication(token("CUSTOMER")))).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+    @Test void similarValidatesUuidAndContext() throws Exception {
         UUID source=UUID.randomUUID(),selected=UUID.randomUUID();
-        mvc.perform(get("/api/v1/recommendations/similar/"+source).param("selectedProductIds",selected.toString()))
+        mvc.perform(get("/api/v1/recommendations/similar/"+source).with(authentication(token("CUSTOMER")))
+                        .param("selectedProductIds",selected.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("no_match"));
         verify(service).similar(source,List.of(selected));
-        mvc.perform(get("/api/v1/recommendations/similar/not-a-uuid")).andExpect(status().isBadRequest())
+        mvc.perform(get("/api/v1/recommendations/similar/not-a-uuid").with(authentication(token("CUSTOMER"))))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_ID"));
-        mvc.perform(get("/api/v1/recommendations/similar/"+source).param("selectedProductIds","invalid"))
+        mvc.perform(get("/api/v1/recommendations/similar/"+source).with(authentication(token("CUSTOMER")))
+                        .param("selectedProductIds","invalid"))
                 .andExpect(status().isBadRequest());
     }
     @Test void adminReindexRequiresRoleAndCsrfAndReportsDisabledStore() throws Exception {
@@ -102,7 +110,8 @@ class RecommendationControllerTest {
     @Test void serviceFailuresUseStableEnvelope() throws Exception {
         UUID source=UUID.randomUUID();
         when(service.similar(eq(source),anyList())).thenThrow(new RecommendationFailure(503,"VECTOR_UNAVAILABLE","Tạm thời gián đoạn"));
-        mvc.perform(get("/api/v1/recommendations/similar/"+source)).andExpect(status().isServiceUnavailable())
+        mvc.perform(get("/api/v1/recommendations/similar/"+source).with(authentication(token("CUSTOMER"))))
+                .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("VECTOR_UNAVAILABLE"));
     }
 }
