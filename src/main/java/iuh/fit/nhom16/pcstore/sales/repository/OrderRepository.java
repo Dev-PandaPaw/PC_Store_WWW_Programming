@@ -424,7 +424,7 @@ public class OrderRepository {
     public List<UUID> expired(Instant now) {
         return em.createQuery("""
                 select o.id from CheckoutOrder o where o.status in :statuses
-                and o.paymentStatus = 'UNPAID' and o.expiresAt <= :now order by o.expiresAt
+                and o.paymentStatus in ('UNPAID', 'FAILED') and o.expiresAt <= :now order by o.expiresAt
                 """, UUID.class).setParameter("statuses", List.of(OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING_CONFIRMATION))
                 .setParameter("now", now).setMaxResults(100).getResultList();
     }

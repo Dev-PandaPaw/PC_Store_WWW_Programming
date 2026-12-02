@@ -4,16 +4,20 @@ import {
   administrativeAddressError,
   automaticVoucher,
   calculateSelectedPreview,
+  canCancelOrder,
+  canResumeVnpayPayment,
   checkoutDraftRemaining,
   checkoutDraftSelection,
   checkoutPurchaseRows,
   checkoutReviewRows,
   formatDraftRemaining,
   invalidatesQuote,
+  isOrderPaymentWindowExpired,
   isReconfirmationError,
   loginDestination,
   mergeCustomerShipping,
   placeOrderWithTimeoutCheck,
+  requestVnpayPaymentUrl,
   resolveSelectedCartItems,
   shippingFromCustomer,
   shippingFromSavedAddress,
@@ -393,4 +397,50 @@ test('saved default address and legacy ward resolution populate checkout shippin
   assert.equal(canonical.province, 'Thành phố Hồ Chí Minh')
   assert.equal(canonical.district, 'Quận Bình Thạnh')
   assert.equal(canonical.ward, 'Phường 12')
+})
+
+test('pending VNPay orders can resume payment when unpaid or failed before deadline', async () => {
+  const now = Date.parse('2026-12-02T07:00:00Z')
+  const future = '2026-12-02T07:15:00Z'
+  const past = '2026-12-02T06:59:59Z'
+
+  const failedVnpay = { paymentMethod: 'VNPAY', status: 'PENDING_PAYMENT', paymentStatus: 'FAILED', expiresAt: future }
+  const unpaidVnpay = { paymentMethod: 'VNPAY', status: 'PENDING_PAYMENT', paymentStatus: 'UNPAID', expiresAt: future }
+  const paidVnpay = { paymentMethod: 'VNPAY', status: 'CONFIRMED', paymentStatus: 'PAID', expiresAt: future }
+  const expiredFailedVnpay = { paymentMethod: 'VNPAY', status: 'PENDING_PAYMENT', paymentStatus: 'FAILED', expiresAt: past }
+  const pendingCod = { paymentMethod: 'COD', status: 'PENDING_CONFIRMATION', paymentStatus: 'UNPAID', expiresAt: future }
+
+  assert.equal(canResumeVnpayPayment(failedVnpay, now), true)
+  assert.equal(canResumeVnpayPayment(unpaidVnpay, now), true)
+  assert.equal(canCancelOrder(failedVnpay, now), true)
+  assert.equal(isOrderPaymentWindowExpired(failedVnpay, now), false)
+
+  assert.equal(canResumeVnpayPayment(paidVnpay, now), false)
+  assert.equal(canResumeVnpayPayment(pendingCod, now), false)
+  assert.equal(canResumeVnpayPayment(expiredFailedVnpay, now), false)
+  assert.equal(canCancelOrder(expiredFailedVnpay, now), false)
+  assert.equal(isOrderPaymentWindowExpired(expiredFailedVnpay, now), true)
+
+  const seenCalls = []
+  const paymentUrl = await requestVnpayPaymentUrl({
+    orderId: 'order-1',
+    amount: 18910000,
+    idempotencyKey: 'retry-key-123',
+    createVnpayUrl: async (orderId, amount, key) => {
+      seenCalls.push({ orderId, amount, key })
+      return { data: { paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=' + key } }
+    },
+  })
+  assert.deepEqual(seenCalls, [{ orderId: 'order-1', amount: 18910000, key: 'retry-key-123' }])
+  assert.match(paymentUrl, /^https:\/\/sandbox\.vnpayment\.vn\//)
+
+  await assert.rejects(
+    () => requestVnpayPaymentUrl({
+      orderId: 'order-1',
+      amount: 18910000,
+      idempotencyKey: 'bad-url',
+      createVnpayUrl: async () => ({ data: { paymentUrl: '' } }),
+    }),
+    /đường dẫn thanh toán VNPay/,
+  )
 })

@@ -201,6 +201,48 @@ export function isTimeoutOrNetworkError(error) {
   return !error?.response || error.code === 'ECONNABORTED'
 }
 
+export function canCancelOrder(order, now = Date.now()) {
+  if (!order) return false
+  return ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status)
+    && order.paymentStatus !== 'PAID'
+    && Date.parse(order.expiresAt) > now
+}
+
+export function canResumeVnpayPayment(order, now = Date.now()) {
+  if (!order) return false
+  return order.paymentMethod === 'VNPAY'
+    && order.status === 'PENDING_PAYMENT'
+    && !['PAID', 'REVIEW_REQUIRED'].includes(order.paymentStatus)
+    && Date.parse(order.expiresAt) > now
+}
+
+export function isOrderPaymentWindowExpired(order, now = Date.now()) {
+  if (!order) return false
+  const expiry = Date.parse(order.expiresAt)
+  return ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status)
+    && order.paymentStatus !== 'PAID'
+    && Number.isFinite(expiry)
+    && expiry <= now
+}
+
+export async function requestVnpayPaymentUrl({
+  orderId,
+  amount,
+  createVnpayUrl,
+  idempotencyKey = crypto.randomUUID(),
+}) {
+  const response = await createVnpayUrl(orderId, amount, idempotencyKey)
+  const data = response?.data ?? response
+  const paymentUrl = typeof data === 'string'
+    ? data
+    : (data?.paymentUrl || data?.url)
+
+  if (!paymentUrl || typeof paymentUrl !== 'string' || !paymentUrl.startsWith('http')) {
+    throw new Error('Không nhận được đường dẫn thanh toán VNPay hợp lệ từ máy chủ.')
+  }
+  return paymentUrl
+}
+
 /**
  * Places an order with an Idempotency-Key. If the request times out or loses network connection,
  * checks the operation result on the backend BEFORE allowing a retry so an already-created order

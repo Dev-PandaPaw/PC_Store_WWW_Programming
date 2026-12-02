@@ -248,6 +248,50 @@ class PaymentServiceTest {
     }
 
     @Test
+    void createVnPayPaymentUrlAllowsResumingFailedOrInterruptedPendingPaymentOrder() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        String oldRef = UUID.randomUUID().toString();
+        String retryKey = UUID.randomUUID().toString();
+
+        ResultSet orderRs = mock(ResultSet.class);
+        when(orderRs.getObject("id", UUID.class)).thenReturn(orderId);
+        when(orderRs.getString("code")).thenReturn("PC-RETRY1");
+        when(orderRs.getObject("customer_id", UUID.class)).thenReturn(customerId);
+        when(orderRs.getBigDecimal("total")).thenReturn(new BigDecimal("18910000.00"));
+        when(orderRs.getString("payment_method")).thenReturn("VNPAY");
+        when(orderRs.getString("status")).thenReturn("PENDING_PAYMENT");
+        when(orderRs.getString("payment_status")).thenReturn("FAILED");
+        when(orderRs.getTimestamp("expires_at")).thenReturn(Timestamp.from(Instant.now().plus(10, ChronoUnit.MINUTES)));
+
+        ResultSet attemptRs = mock(ResultSet.class);
+        when(attemptRs.getObject("order_id", UUID.class)).thenReturn(orderId);
+        when(attemptRs.getString("reference")).thenReturn(oldRef);
+        when(attemptRs.getBigDecimal("amount")).thenReturn(new BigDecimal("18910000.00"));
+        when(attemptRs.getString("status")).thenReturn("FAILED");
+        when(attemptRs.getString("payment_url")).thenReturn("https://sandbox.vnpayment.vn/old");
+
+        when(jdbc.query(contains("FROM sales_orders"), any(RowMapper.class), eq(orderId)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(orderRs, 0)));
+        when(jdbc.query(contains("FROM sales_payment_attempts"), any(RowMapper.class), eq(orderId)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(attemptRs, 0)));
+        when(jdbc.queryForList(contains("FROM sales_payment_attempts WHERE reference"), eq(UUID.class), eq(retryKey)))
+                .thenReturn(List.of());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setScheme("http");
+        request.setServerName("localhost");
+        request.setServerPort(8080);
+
+        String url = service.createVnPayPaymentUrl(customerId, orderId, new BigDecimal("18910000"), retryKey, request);
+
+        assertTrue(url.contains("vnp_TxnRef=" + retryKey));
+        verify(jdbc).update(contains("INSERT INTO sales_payment_attempts"),
+                eq(orderId), eq(retryKey), eq(new BigDecimal("18910000")), eq(url));
+        verify(jdbc).update(contains("SET payment_status = 'UNPAID', version = version + 1"), eq(orderId));
+    }
+
+    @Test
     void processVnPayCallbackRejectsTamperedSignature() {
         Map<String, String> callbackParams = new HashMap<>();
         callbackParams.put("vnp_TxnRef", UUID.randomUUID().toString());

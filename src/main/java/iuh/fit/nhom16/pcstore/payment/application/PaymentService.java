@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,8 +151,12 @@ public class PaymentService {
         BigDecimal authoritativeAmount = order.total().setScale(0, RoundingMode.HALF_UP);
         String vnpAmount = authoritativeAmount.multiply(BigDecimal.valueOf(100)).toBigInteger().toString();
         ZonedDateTime nowVn = ZonedDateTime.now(VIETNAM_ZONE);
+        Instant maxAttemptExpiry = nowVn.toInstant().plus(15, ChronoUnit.MINUTES);
+        Instant cappedExpiry = order.expiresAt() != null && order.expiresAt().isBefore(maxAttemptExpiry)
+                ? order.expiresAt()
+                : maxAttemptExpiry;
         String vnpCreateDate = nowVn.format(VNPAY_DATE_FORMAT);
-        String vnpExpireDate = nowVn.plusMinutes(15).format(VNPAY_DATE_FORMAT);
+        String vnpExpireDate = ZonedDateTime.ofInstant(cappedExpiry, VIETNAM_ZONE).format(VNPAY_DATE_FORMAT);
 
         Map<String, String> vnpParams = new HashMap<>();
         vnpParams.put("vnp_Version", "2.1.0");
@@ -181,6 +186,14 @@ public class PaymentService {
                     payment_url = EXCLUDED.payment_url
                 """,
                 orderId, reference, authoritativeAmount, paymentUrl);
+
+        if ("FAILED".equalsIgnoreCase(order.paymentStatus())) {
+            jdbc.update("""
+                    UPDATE sales_orders
+                    SET payment_status = 'UNPAID', version = version + 1, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """, orderId);
+        }
 
         return paymentUrl;
     }

@@ -9,7 +9,15 @@ import '../styles/orders.css'
 import useAdminAccess from '../hooks/useAdminAccess'
 import OrderReference from '../components/OrderReference'
 import AccountLayout from '../components/AccountLayout'
-import { checkoutDraftRemaining, formatDraftRemaining, shortOrderCode } from '../utils/checkout'
+import {
+  canCancelOrder,
+  canResumeVnpayPayment,
+  checkoutDraftRemaining,
+  formatDraftRemaining,
+  isOrderPaymentWindowExpired,
+  requestVnpayPaymentUrl,
+  shortOrderCode,
+} from '../utils/checkout'
 import { hasAdminRole } from '../utils/authorization'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CreditCard, MapPin, Package, RefreshCw, ShieldCheck, ShoppingCart, X } from 'lucide-react'
 
@@ -135,11 +143,13 @@ function CustomerOrderDetails({ id, orderId, hidden }) {
   )
 }
 
-function CustomerOrderCard({ order, busy, onCancel }) {
+function CustomerOrderCard({ order, now, busy, paying, onCancel, onPay }) {
   const [showDetails, setShowDetails] = useState(null)
   const detailsId = useId()
-  const cancellable = ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status)
-    && order.paymentStatus !== 'PAID' && Date.parse(order.expiresAt) > Date.now()
+  const cancellable = canCancelOrder(order, now)
+  const resumablePayment = canResumeVnpayPayment(order, now)
+  const paymentExpired = isOrderPaymentWindowExpired(order, now)
+  const remainingPaymentSeconds = resumablePayment ? checkoutDraftRemaining(order.expiresAt, now) : 0
 
   return (
     <article className="customer-order" aria-label={`Đơn ${shortOrderCode(order.code)}`}>
@@ -172,6 +182,16 @@ function CustomerOrderCard({ order, busy, onCancel }) {
           <div>
             <strong>{paymentMethodLabels[order.paymentMethod] || order.paymentMethod}</strong>
             <p>{orderLabels[order.paymentStatus] || order.paymentStatus}</p>
+            {resumablePayment && (
+              <p className="customer-order__payment-deadline">
+                Còn <strong role="timer">{formatDraftRemaining(remainingPaymentSeconds)}</strong> để hoàn tất thanh toán
+              </p>
+            )}
+            {paymentExpired && (
+              <p className="customer-order__payment-expired">
+                Đã hết hạn chờ thanh toán. Vui lòng đặt lại đơn mới.
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -184,6 +204,17 @@ function CustomerOrderCard({ order, busy, onCancel }) {
           {cancellable && (
             <button className="customer-orders__button customer-orders__button--cancel" type="button" disabled={busy} onClick={() => onCancel(order)}>
               Hủy đơn
+            </button>
+          )}
+          {resumablePayment && (
+            <button
+              className="customer-orders__button customer-orders__button--pay"
+              type="button"
+              disabled={busy}
+              onClick={() => onPay(order)}
+            >
+              <CreditCard size={16} aria-hidden="true" />
+              {paying ? 'Đang chuyển sang VNPay…' : 'Tiếp tục thanh toán'}
             </button>
           )}
           <button
@@ -458,6 +489,7 @@ function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, sho
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [payingOrderId, setPayingOrderId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [pendingCancellation, setPendingCancellation] = useState(null)
   const [draftNow, setDraftNow] = useState(Date.now)
@@ -479,7 +511,7 @@ function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, sho
         setOrders(management ? data : data.items)
         setHasNext(!management && data.hasNext)
         setPage(targetPage)
-        if (showDrafts) setDraftNow(Date.now())
+        setDraftNow(Date.now())
       }
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -500,17 +532,57 @@ function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, sho
   }, [load])
 
   useEffect(() => {
-    if (!showDrafts) return undefined
-    const deadlines = orders.filter(draft => !draft.expired).map(draft => Date.parse(draft.expiresAt))
+    if (management || showDrafts) return undefined
+    const handlePageShow = event => {
+      if (event.persisted) {
+        setPayingOrderId(null)
+        setBusy(false)
+        void load(page)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [management, showDrafts, load, page])
+
+  useEffect(() => {
+    if (management) return undefined
+    const deadlines = showDrafts
+      ? orders.filter(draft => !draft.expired).map(draft => Date.parse(draft.expiresAt))
+      : orders
+        .filter(order => ['PENDING_PAYMENT', 'PENDING_CONFIRMATION'].includes(order.status) && order.paymentStatus !== 'PAID')
+        .map(order => Date.parse(order.expiresAt))
     const latest = Math.max(...deadlines)
-    if (latest <= Date.now()) return undefined
+    if (!Number.isFinite(latest) || latest <= Date.now()) return undefined
     const timer = setInterval(() => {
       const now = Date.now()
       setDraftNow(now)
       if (now >= latest) clearInterval(timer)
     }, 1000)
     return () => clearInterval(timer)
-  }, [showDrafts, orders])
+  }, [management, showDrafts, orders])
+
+  const continuePayment = async order => {
+    if (busy || payingOrderId) return
+    setBusy(true)
+    setPayingOrderId(order.id)
+    setError('')
+    setNotice('')
+    try {
+      const paymentUrl = await requestVnpayPaymentUrl({
+        orderId: order.id,
+        amount: order.total,
+        createVnpayUrl: orderApi.createVnpayUrl,
+      })
+      window.location.assign(paymentUrl)
+    } catch (err) {
+      const message = err?.response?.data?.detail || err?.response?.data?.message || err?.message
+        || 'Chưa thể chuyển sang cổng thanh toán VNPay. Vui lòng thử lại.'
+      setPayingOrderId(null)
+      setBusy(false)
+      await load(page)
+      setError(message)
+    }
+  }
 
   const run = async action => {
     if (busy) return
@@ -584,7 +656,17 @@ function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, sho
         ) : orders.length > 0 ? (
           showDrafts
             ? orders.map(draft => <CheckoutDraftCard key={draft.id} draft={draft} now={draftNow} />)
-            : orders.map(order => <CustomerOrderCard key={order.id} order={order} busy={busy || loading} onCancel={setPendingCancellation} />)
+            : orders.map(order => (
+              <CustomerOrderCard
+                key={order.id}
+                order={order}
+                now={draftNow}
+                busy={busy || loading}
+                paying={payingOrderId === order.id}
+                onCancel={setPendingCancellation}
+                onPay={continuePayment}
+              />
+            ))
         ) : !error && (
           <div className="customer-orders__empty">
             <Package size={28} aria-hidden="true" />

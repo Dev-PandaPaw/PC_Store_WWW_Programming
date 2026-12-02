@@ -258,6 +258,8 @@
 .customer-orders__button:focus-visible { outline: 2px solid #078099; outline-offset: 2px; }
 .customer-orders__button--primary { color: #fff; background: #123a4d; border-color: #123a4d; }
 .customer-orders__button--primary:not(:disabled):hover { color: #fff; background: #1c5065; }
+.customer-orders__button--pay { color: #fff; background: #2563eb; border-color: #2563eb; }
+.customer-orders__button--pay:not(:disabled):hover { color: #fff; background: #1d4ed8; border-color: #1d4ed8; }
 .customer-orders__button--cancel { color: #9f1239; border-color: #f0d8df; }
 .customer-orders__button--cancel:not(:disabled):hover { background: #fff1f2; }
 .customer-orders__button[aria-expanded=true] svg { transform: rotate(180deg); }
@@ -289,6 +291,9 @@
 .customer-order__info strong { color: #162c3c; font-weight: 650; }
 .customer-order__info p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .customer-order__info .customer-order__shipping { font-size: 12px; color: #2e5e73; }
+.customer-order__info .customer-order__payment-deadline { font-size: 12px; color: #9a5b08; }
+.customer-order__info .customer-order__payment-deadline strong { color: #9a5b08; font-variant-numeric: tabular-nums; }
+.customer-order__info .customer-order__payment-expired { font-size: 12px; color: #9f1239; }
 .customer-order__footer { margin-top: 15px; }
 .customer-order__total { display: grid; gap: 2px; }
 .customer-order__total span { font-size: 12px; color: #586b7a; }

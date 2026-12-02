@@ -529,7 +529,7 @@ public class OrderService {
 
     public void expire(UUID id) {
         Order order = orders.get(id, true);
-        if ("UNPAID".equals(order.paymentStatus())
+        if (isUnpaidOrFailed(order.paymentStatus())
                 && (order.status() == OrderStatus.PENDING_PAYMENT || order.status() == OrderStatus.PENDING_CONFIRMATION)
                 && !clock.instant().isBefore(order.expiresAt())) {
             release(order);
@@ -778,10 +778,14 @@ public class OrderService {
     }
 
     private void requireNotExpired(Order order) {
-        if ("UNPAID".equals(order.paymentStatus())
+        if (isUnpaidOrFailed(order.paymentStatus())
                 && (order.status() == OrderStatus.PENDING_PAYMENT || order.status() == OrderStatus.PENDING_CONFIRMATION)
                 && !clock.instant().isBefore(order.expiresAt())) {
             throw OrderException.conflict("ORDER_EXPIRED", "Đơn đã hết hạn chờ.");
         }
+    }
+
+    private static boolean isUnpaidOrFailed(String paymentStatus) {
+        return "UNPAID".equals(paymentStatus) || "FAILED".equals(paymentStatus);
     }
 }

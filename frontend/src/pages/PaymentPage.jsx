@@ -14,7 +14,7 @@ import {
   RotateCcw
 } from 'lucide-react'
 import { orderApi, orderError, shippingMethodLabels } from '../services/orders'
-import { shortOrderCode } from '../utils/checkout'
+import { isOrderPaymentWindowExpired, requestVnpayPaymentUrl, shortOrderCode } from '../utils/checkout'
 import '../styles/payment.css'
 
 export default function PaymentPage() {
@@ -58,27 +58,37 @@ export default function PaymentPage() {
     return () => { active = false }
   }, [orderId, navigate])
 
+  useEffect(() => {
+    const handlePageShow = event => {
+      if (event.persisted) {
+        setLoading(false)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [])
+
   const formatCurrency = (val) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(val) || 0)
   }
 
+  const paymentClosed = Boolean(
+    order && (order.status === 'CANCELLED' || order.status === 'EXPIRED' || isOrderPaymentWindowExpired(order))
+  )
+
   const handlePayment = async () => {
-    if (!order) return
+    if (!order || paymentClosed) return
     setErrorMessage('')
     setLoading(true)
 
     try {
       if (paymentMethod === 'VNPAY') {
-        const { data } = await orderApi.createVnpayUrl(order.id, order.total, crypto.randomUUID())
-        const redirectUrl = typeof data === 'string'
-          ? data
-          : (data?.paymentUrl || data?.url)
-
-        if (redirectUrl && typeof redirectUrl === 'string' && redirectUrl.startsWith('http')) {
-          window.location.assign(redirectUrl)
-        } else {
-          throw new Error('Không nhận được đường dẫn thanh toán hợp lệ từ máy chủ.')
-        }
+        const redirectUrl = await requestVnpayPaymentUrl({
+          orderId: order.id,
+          amount: order.total,
+          createVnpayUrl: orderApi.createVnpayUrl,
+        })
+        window.location.assign(redirectUrl)
       } else {
         navigate(`/checkout/complete?result=success&orderId=${encodeURIComponent(order.id)}&method=COD`)
       }
@@ -121,6 +131,16 @@ export default function PaymentPage() {
         </div>
       )}
 
+      {paymentClosed && !errorMessage && (
+        <div className="payment-alert payment-alert--error" role="alert">
+          <AlertCircle size={20} />
+          <div>
+            <strong>Không thể tiếp tục thanh toán: </strong>
+            <span>Đơn hàng đã bị hủy hoặc hết thời hạn chờ thanh toán. Vui lòng kiểm tra lại trong danh sách đơn hàng.</span>
+          </div>
+        </div>
+      )}
+
       {fetching ? (
         <div className="payment-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
           <Loader2 className="animate-spin" size={28} style={{ margin: '0 auto 12px' }} />
@@ -143,37 +163,39 @@ export default function PaymentPage() {
               </div>
 
               <div className="payment-methods-list" role="radiogroup" aria-label="Phương thức thanh toán">
-                <label
-                  className={`payment-method-item ${paymentMethod === 'VNPAY' ? 'payment-method-item--selected' : ''}`}
-                  onClick={() => setPaymentMethod('VNPAY')}
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="VNPAY"
-                    checked={paymentMethod === 'VNPAY'}
-                    onChange={() => setPaymentMethod('VNPAY')}
-                    className="payment-radio"
-                  />
-                  <div className="payment-method-info">
-                    <div className="payment-method-title">
-                      <span>Thanh toán qua VNPAY (Sandbox)</span>
-                      <div className="payment-method-badges">
-                        <span className="vnpay-badge">VNPAY</span>
-                        <span className="vnpay-sub-badge">QR / ATM</span>
+                {order.paymentMethod !== 'COD' && (
+                  <label
+                    className={`payment-method-item ${paymentMethod === 'VNPAY' ? 'payment-method-item--selected' : ''}`}
+                    onClick={() => setPaymentMethod('VNPAY')}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="VNPAY"
+                      checked={paymentMethod === 'VNPAY'}
+                      onChange={() => setPaymentMethod('VNPAY')}
+                      className="payment-radio"
+                    />
+                    <div className="payment-method-info">
+                      <div className="payment-method-title">
+                        <span>Thanh toán qua VNPAY (Sandbox)</span>
+                        <div className="payment-method-badges">
+                          <span className="vnpay-badge">VNPAY</span>
+                          <span className="vnpay-sub-badge">QR / ATM</span>
+                        </div>
                       </div>
+                      <p className="payment-method-desc">
+                        Hỗ trợ quét mã VNPAY-QR, thẻ ATM nội địa Internet Banking, thẻ Visa/Mastercard/JCB.
+                      </p>
+                      {paymentMethod === 'VNPAY' && (
+                        <div className="payment-method-extra">
+                          <Clock size={14} />
+                          <span>Hệ thống chuyển sang cổng thanh toán VNPAY Sandbox để hoàn tất giao dịch.</span>
+                        </div>
+                      )}
                     </div>
-                    <p className="payment-method-desc">
-                      Hỗ trợ quét mã VNPAY-QR, thẻ ATM nội địa Internet Banking, thẻ Visa/Mastercard/JCB.
-                    </p>
-                    {paymentMethod === 'VNPAY' && (
-                      <div className="payment-method-extra">
-                        <Clock size={14} />
-                        <span>Hệ thống chuyển sang cổng thanh toán VNPAY Sandbox để hoàn tất giao dịch.</span>
-                      </div>
-                    )}
-                  </div>
-                </label>
+                  </label>
+                )}
 
                 {order.paymentMethod === 'COD' && (
                   <label
@@ -262,7 +284,7 @@ export default function PaymentPage() {
                 type="button"
                 className="btn-pay-now"
                 onClick={handlePayment}
-                disabled={loading || order.paymentStatus === 'PAID' || order.status === 'CANCELLED' || order.status === 'EXPIRED'}
+                disabled={loading || order.paymentStatus === 'PAID' || paymentClosed}
                 id="btn-submit-payment"
               >
                 {loading ? (
@@ -272,9 +294,11 @@ export default function PaymentPage() {
                   </>
                 ) : order.paymentStatus === 'PAID' ? (
                   <span>ĐƠN HÀNG ĐÃ THANH TOÁN</span>
+                ) : paymentClosed ? (
+                  <span>ĐƠN HÀNG ĐÃ HẾT HẠN HOẶC BỊ HỦY</span>
                 ) : (
                   <>
-                    <span>THANH TOÁN NGAY</span>
+                    <span>TIẾP TỤC THANH TOÁN</span>
                     <ChevronRight size={20} />
                   </>
                 )}

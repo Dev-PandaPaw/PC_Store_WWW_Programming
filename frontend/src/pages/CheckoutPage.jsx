@@ -32,6 +32,7 @@ import {
   isReconfirmationError,
   mergeCustomerShipping,
   placeOrderWithTimeoutCheck,
+  requestVnpayPaymentUrl,
   shippingFromCustomer,
   shippingFromSavedAddress,
   voucherOrderSubtotal,
@@ -524,17 +525,27 @@ export default function CheckoutPage() {
     }
   }
 
+  useEffect(() => {
+    const handlePageShow = event => {
+      if (event.persisted) {
+        setRedirectingVnpay(false)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [])
+
   const redirectToVnpay = async (orderId, total) => {
     setRedirectingVnpay(true)
     setError('')
     try {
-      const paymentKey = crypto.randomUUID()
-      const { data } = await orderApi.createVnpayUrl(orderId, total, paymentKey)
-      if (data?.paymentUrl && data.paymentUrl.startsWith('http')) {
-        window.location.assign(data.paymentUrl)
-        return true
-      }
-      throw new Error('Không nhận được đường dẫn thanh toán VNPay hợp lệ.')
+      const paymentUrl = await requestVnpayPaymentUrl({
+        orderId,
+        amount: total,
+        createVnpayUrl: orderApi.createVnpayUrl,
+      })
+      window.location.assign(paymentUrl)
+      return true
     } catch (payErr) {
       setError(payErr?.response?.data?.detail || payErr.message || 'Chưa thể chuyển sang VNPay lúc này. Vui lòng bấm Thanh toán qua VNPay bên dưới.')
       setRedirectingVnpay(false)
@@ -637,13 +648,13 @@ export default function CheckoutPage() {
       }
 
       await refresh()
+      setCreated(order)
 
       if (order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID') {
-        const redirected = await redirectToVnpay(order.id, order.total)
-        if (redirected) return
+        await redirectToVnpay(order.id, order.total)
+        return
       }
 
-      setCreated(order)
       window.scrollTo(0, 0)
     } catch (err) {
       if (revision !== identityRevision.current) return

@@ -424,6 +424,22 @@ class OrderServiceTest {
     }
 
     @Test
+    void failedPendingVnpayOrderExpiresAfterDeadlineAndCannotCancelLate() {
+        Order expiredFailedOrder = order(OrderStatus.PENDING_PAYMENT, PaymentMethod.VNPAY, "FAILED", "HELD", now.minusSeconds(1));
+        when(orders.get(id, true)).thenReturn(expiredFailedOrder);
+
+        OrderException cancelLate = assertThrows(OrderException.class, () ->
+                service.transition(actor, id, false, new TransitionRequest(4, OrderStatus.CANCELLED, "Khách hàng hủy đơn")));
+        assertEquals("ORDER_EXPIRED", cancelLate.code());
+
+        service.expire(id);
+        verify(orders).reserve(product, -2);
+        verify(orders).releaseVoucher(id);
+        verify(orders).state(expiredFailedOrder, OrderStatus.EXPIRED, "RELEASED");
+        verify(orders).paymentStatus(expiredFailedOrder, "EXPIRED");
+    }
+
+    @Test
     void customerCannotReadAnotherCustomersOrder() {
         UUID stranger = UUID.randomUUID();
         assertEquals(404, assertThrows(OrderException.class, () -> service.get(stranger, id, false)).status().value());
