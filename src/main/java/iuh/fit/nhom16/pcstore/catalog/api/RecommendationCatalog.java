@@ -17,6 +17,7 @@ public interface RecommendationCatalog {
         }
     }
     Map<UUID, Item> findAll(Set<UUID> ids);
+    List<Item> buildCandidates(List<String> categories, long maxPrice);
     List<Item> indexableProducts();
     List<Item> activeProductsForIndex();
 }

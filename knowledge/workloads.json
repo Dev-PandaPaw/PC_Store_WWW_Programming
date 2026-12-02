@@ -1,0 +1,165 @@
+[
+  {
+    "id": "office",
+    "priorityOrder": [
+      "ram",
+      "ssd",
+      "cpu"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "web_development",
+    "priorityOrder": [
+      "cpu",
+      "ram",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "docker_vm",
+    "priorityOrder": [
+      "ram",
+      "cpu_multicore",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "android_studio",
+    "priorityOrder": [
+      "ram",
+      "cpu",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "esports",
+    "priorityOrder": [
+      "cpu_singlecore",
+      "gpu"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "aaa_gaming",
+    "priorityOrder": [
+      "gpu",
+      "cpu",
+      "ram"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "photoshop",
+    "priorityOrder": [
+      "cpu",
+      "ram",
+      "gpu"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "video_editing",
+    "priorityOrder": [
+      "cpu",
+      "gpu_codec",
+      "ram",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "blender_gpu",
+    "priorityOrder": [
+      "gpu_compute",
+      "vram",
+      "ram"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "blender_cpu",
+    "priorityOrder": [
+      "cpu_multicore",
+      "ram"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "cad",
+    "priorityOrder": [
+      "cpu_singlecore",
+      "gpu"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "local_ai",
+    "priorityOrder": [
+      "vram",
+      "framework_support",
+      "ram"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "streaming",
+    "priorityOrder": [
+      "gpu_encoder",
+      "cpu",
+      "ram"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "data_analysis",
+    "priorityOrder": [
+      "ram",
+      "cpu",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  },
+  {
+    "id": "general_multitasking",
+    "priorityOrder": [
+      "ram",
+      "cpu",
+      "ssd"
+    ],
+    "minimumRequirements": null,
+    "status": "DRAFT",
+    "note": "Xác định ngưỡng theo workload và nguồn chính thức; thứ tự chỉ là heuristic."
+  }
+]

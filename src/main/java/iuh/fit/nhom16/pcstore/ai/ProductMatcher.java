@@ -2,6 +2,7 @@ package iuh.fit.nhom16.pcstore.ai;
 
 import iuh.fit.nhom16.pcstore.catalog.api.dto.StoreProduct;
 import java.util.*;
+import java.util.stream.Stream;
 
 public final class ProductMatcher {
     private ProductMatcher() {}
@@ -47,23 +48,45 @@ public final class ProductMatcher {
                 && spec.value().matches(".*[1-9][0-9]{2,3}.*"));
     }
     public static List<StoreProduct> candidates(List<StoreProduct> products, ProductCriteria criteria) {
+        return candidates(products, criteria, false);
+    }
+
+    public static List<StoreProduct> rankedCandidates(List<StoreProduct> rankedProducts, ProductCriteria criteria) {
+        return candidates(rankedProducts, criteria, true);
+    }
+
+    private static List<StoreProduct> candidates(List<StoreProduct> products, ProductCriteria criteria, boolean ranked) {
         List<StoreProduct> pool = products.stream().filter(p -> matches(p,criteria)).toList();
         pool = cheapest(pool, criteria);
-        Map<String,Long> cheapest = new HashMap<>();
+        Map<String, StoreProduct> cheapest = new HashMap<>();
+        Comparator<StoreProduct> ascendingPrice = Comparator.comparingLong(StoreProduct::price);
         for (String group : criteria.groups()) {
-            long price = pool.stream().filter(p -> category(p,group)).mapToLong(StoreProduct::price).min().orElse(Long.MAX_VALUE/8);
-            cheapest.put(group,price);
+            StoreProduct lowest = pool.stream().filter(p -> category(p, group)).min(ascendingPrice).orElse(null);
+            if (lowest == null) return List.of();
+            cheapest.put(group, lowest);
         }
-        long minimum = cheapest.values().stream().mapToLong(Long::longValue).sum();
-        if (criteria.groups().size() > 1 && criteria.maxBudget() != null && minimum > criteria.maxBudget()) return List.of();
-        Comparator<StoreProduct> order = Comparator.comparingLong(StoreProduct::price);
-        if (!criteria.cheaper() && criteria.maxBudget() != null) order = order.reversed();
+        int groups = criteria.groups().size();
+        boolean sharedBudget = groups > 1 && criteria.maxBudget() != null;
+        long minimum = cheapest.values().stream().mapToLong(StoreProduct::price).sum();
+        if (sharedBudget && minimum > criteria.maxBudget()) return List.of();
+        int limit = Math.max(2, 8 / Math.max(1, groups));
         List<StoreProduct> selected = new ArrayList<>();
         for (String group : criteria.groups().stream().limit(4).toList()) {
-            final long reserve = minimum - cheapest.get(group);
-            selected.addAll(pool.stream().filter(p -> category(p,group))
-                    .filter(p -> criteria.groups().size() <= 1 || criteria.maxBudget() == null || p.price()+reserve <= criteria.maxBudget())
-                    .sorted(order).limit(Math.max(2,8/Math.max(1,criteria.groups().size()))).toList());
+            StoreProduct lowest = cheapest.get(group);
+            long reserve = minimum - lowest.price();
+            Stream<StoreProduct> offers = pool.stream().filter(p -> category(p, group))
+                    .filter(p -> !sharedBudget || p.price() <= criteria.maxBudget() - reserve);
+            if (criteria.cheaper()) {
+                offers = offers.sorted(ascendingPrice);
+            } else if (!ranked) {
+                offers = offers.sorted(criteria.maxBudget() == null ? ascendingPrice : ascendingPrice.reversed());
+            }
+            List<StoreProduct> shortlist = new ArrayList<>(offers.limit(limit).toList());
+            // Keep a feasible combination available even if the top matches are expensive.
+            if (sharedBudget && shortlist.stream().noneMatch(p -> p.price() == lowest.price())) {
+                shortlist.set(shortlist.size() - 1, lowest);
+            }
+            selected.addAll(shortlist);
         }
         return selected.stream().distinct().limit(8).toList();
     }

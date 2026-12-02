@@ -62,15 +62,15 @@ Kiểm thử liên quan: `HardwareAttachmentServiceTest`, `HardwareMatchAdvisorT
 
 ### Build PC từ linh kiện rời
 
-Câu như `Build PC từ linh kiện rời để chơi game dưới 35 triệu` chuyển sang `ComponentBuildAdvisor` trước nhánh tư vấn PC bộ/theo tựa game. Ngữ cảnh build và ngân sách được kế thừa từ tin nhắn user; yêu cầu PC bộ lắp sẵn hoặc chuột/bàn phím riêng sẽ chuyển lại luồng tương ứng. Chưa có mức ngân sách tối đa thì hỏi lại, chưa gọi model.
+`AdvisorPrompt` và `RequirementResolver` chuẩn hóa ngân sách, các tác vụ chính/phụ, yêu cầu bắt buộc và các ưu tiên. Maven đóng gói thứ tự ưu tiên và các tài liệu từ thư mục `knowledge/`. Thứ tự trong `knowledge/workloads.json` trực tiếp chi phối điểm dung lượng, benchmark và phân bổ ngân sách theo từng tác vụ. Mức tối thiểu có nguồn riêng. Chưa có ngân sách tối đa thì hệ thống hỏi lại. Thùng máy và phụ kiện dùng ngân sách riêng khi khách yêu cầu tính cả hai.
 
-Luồng: **Spring AI EmbeddingModel → VectorStore cosine → danh mục database hiện tại → solver kiểm tra tổng ngân sách và xung đột → Spring AI ChatClient chọn một phương án hợp lệ → đọc lại giá/tồn kho/thông số → phản hồi `build` và 8 thẻ linh kiện**. Các nhóm gồm CPU, mainboard, RAM, VGA, lưu trữ, nguồn, case và tản nhiệt CPU; mỗi nhóm một sản phẩm/kit. Chưa hỗ trợ giữ lại linh kiện qua chat, hệ điều hành và thiết bị ngoại vi không nằm trong tổng giá.
+Câu hỏi PC thông thường mặc định ghép bộ từ linh kiện. Yêu cầu lắp sẵn chuyển sang luồng PC bộ. Nếu thiếu linh kiện, API trả kết quả thiếu nhóm hoặc chưa ghép được theo các điều kiện đã nêu.
 
-Socket và chuẩn RAM không khớp bị loại; các giới hạn nguồn, kích thước, loại kết nối được kiểm tra khi có dữ liệu cấu trúc tương ứng. Không suy diễn thông số từ model. Dữ liệu thiếu hoặc trạng thái `draft` được hiển thị `needs_verification`; không coi cùng socket là chứng nhận BIOS hay khả năng lắp hoàn chỉnh. Không đủ nhóm, vượt tiền hoặc không ghép được thì trả `no_match`, không thay bằng PC bộ và không hiển thị bộ thiếu như PC hoàn chỉnh. Model chỉ được trả `optionId` từ danh sách đã kiểm tra. Giá/tồn kho thay đổi sau inference trả 409.
+`ComponentBuildAdvisor` lấy linh kiện có thể bán qua SQL từ `products`, `categories` và thông số linh kiện trong `product_component_specs`. Dữ liệu hiển thị storefront được bổ sung khi có. Spring AI xếp hạng kết quả truy xuất khi embedding khả dụng. `KnowledgeRetriever` kết hợp tìm từ khóa và độ tương đồng vector cho từng mục của `hardware.md` và `build_guidelines.md`. `BenchmarkEvaluator` so sánh dữ liệu chỉ khi cùng phép đo, phiên bản, đơn vị và workload. `app.advisor.benchmarks` có thể trỏ tới tài nguyên JSON khác với schema của `benchmarks.json`. Bản mặc định có một nhóm dữ liệu render Blender BMW27 trên OptiX.
 
-Vector chỉ xếp hạng; giá, ảnh, tồn kho và thông số lấy từ database. RAM index được tạo khi truy vấn đầu tiên nếu đang rỗng, các lần sau dùng lại snapshot đến khi reindex hoặc khởi động lại. Profile `semantic` dùng PgVector và đồng bộ có kiểm tra content hash ở lần truy vấn đầu. Chỉ mục tự đồng bộ này là dữ liệu dẫn xuất, không sửa sản phẩm. Search/tư vấn thông thường vẫn dùng bộ lọc Java nếu vector không khả dụng; build yêu cầu vector hoạt động và trả lỗi rõ ràng khi embedding lỗi. `mode` của search tiếp tục mô tả bước phân tích ý định, không phải trạng thái vector.
+`BuildOptimizer` giữ các tổ hợp từng phần theo giá và mức đáp ứng rồi áp dụng ràng buộc ngân sách, số lượng và tương thích. Beam Search giữ nhiều phương án. Nhánh tìm kiếm có giới hạn duyệt thêm các tổ hợp có thể tiến gần ngân sách tối đa. Bộ xếp hạng ưu tiên các tổ hợp gần mức đáp ứng tác vụ tốt nhất, rồi chọn giá sát ngân sách. Số nhân CPU hoặc VRAM được dùng làm mục tiêu định cỡ cho tác vụ phù hợp, còn benchmark dùng số đo cùng điều kiện. Với tác vụ ưu tiên CPU và RAM, hệ thống giảm chi phí GPU khi cấu hình vẫn đáp ứng các điều kiện. Nếu người dùng yêu cầu giá rẻ nhất, ưu tiên tổng giá thấp nhất. Máy chủ kiểm tra lại tất cả sản phẩm trước khi trả kết quả. Nếu toàn bộ phương án mất hiệu lực sau khi đọc lại danh mục, API trả 409. Khi embedding không khả dụng, build tiếp tục dựa trên danh mục, bài kiểm tra tương thích và tri thức tìm theo từ khóa.
 
-Giao diện có danh sách đủ 8 nhóm, tổng tiền, ngân sách còn lại, kiểm tra tương thích, tải danh sách và tab **Xem ảnh cấu hình** dùng ảnh thật từng món/case. Đây là bảng ảnh minh họa, không phải ảnh dựng 3D hay hình PC đã lắp.
+API trả `build` cho phương án chính, `build.alternatives` cho các phương án khác và `build.decisions` cho lý do, giới hạn, mã nguồn và đánh đổi theo linh kiện. Cấu hình mặc định có tám nhóm. Phương án dùng đồ họa tích hợp chỉ bỏ card rời khi CPU và cổng xuất hình trên mainboard đã được xác minh và tác vụ cho phép. Kiểm tra thiếu dữ liệu hiển thị `UNKNOWN`. Các xung đột đã biết bị loại khỏi cấu hình.
 
 Kiểm thử luồng mới:
 
@@ -81,11 +81,11 @@ Kiểm thử luồng mới:
 node scripts/check-component-build.mjs
 ```
 
-Simulation kiểm tra giao thức embedding, truy xuất và lựa chọn JSON cùng nhánh quota/ID giả; vector fixture không chứng minh chất lượng ngữ nghĩa thực tế. Ngày 26/11/2026, local profile với Gemini thật và danh mục thật đã trả đủ 8 linh kiện, tổng 31.320.000 đ trong ngân sách 35 triệu. Yêu cầu dưới 30 triệu trả no-match; các thông số danh mục hiện tại còn nháp nên kết quả cần xác minh trước khi lắp.
+Simulation kiểm tra giao thức embedding, truy xuất và fallback khi hết quota. Kiểm thử bộ tối ưu dùng catalog mẫu để kiểm tra nhiều phương án, giới hạn ngân sách và bằng chứng đã lưu.
 
 Giữ nguyên trang `/advisory`, giao diện hội thoại và hợp đồng `/api/ai/status`, `/api/ai/chat`. CSRF vẫn bắt buộc cho POST. Lịch sử tối đa 8 lượt, tin nhắn tối đa 1.200 ký tự, body tối đa 24 KiB. Chỉ tin nhắn user được dùng để kế thừa nhóm sản phẩm/ngân sách.
 
-Java chọn tối đa 8 ứng viên, Spring AI yêu cầu Gemini chọn ID và mã lý do. Server kiểm tra ID, tổng ngân sách, nhóm sản phẩm, đọc lại database sau inference và tự dựng phản hồi tiếng Việt. Giá, ảnh, URL và tồn kho không lấy từ model. Tồn kho bằng 0 không được đổi thành còn hàng.
+Trong luồng tư vấn sản phẩm đơn lẻ hoặc PC bộ, Java chọn tối đa tám ứng viên, rồi Spring AI yêu cầu Gemini chọn ID và mã lý do. Máy chủ xác minh lại ID, nhóm sản phẩm, ngân sách và tồn kho từ danh mục.
 
 ### Tư vấn theo tựa game
 
@@ -145,7 +145,7 @@ Flyway V21 và V22 bổ sung 34 sản phẩm mẫu, đưa 6 linh kiện cũ vào
 
 Giá/tồn kho của 44 bản ghi cũ được giữ nguyên. Các SKU `DEMO-*` mới dùng giá và tồn kho mẫu (20 sản phẩm/SKU), có cờ `demoCatalog`; giao diện chi tiết và danh sách build hiển thị thông tin này. Không xem đây là giá hoặc tồn kho đang bán của GearVN/Phong Vũ. Nguồn nhập cũ được giữ trong `storefront_products.provenance.source`; thông số và nguồn đối chiếu lưu riêng trong `technicalSpecs`, `specSources`, `specNotes`.
 
-`product_component_specs.specs.verified_fields` ghi rõ từng trường có bằng chứng; `verification_status` của cả bản ghi không tự chứng nhận những trường còn thiếu. Bộ kiểm tra build đối chiếu socket/dòng CPU, DDR/UDIMM/dung lượng/số thanh, mức nguồn GPU khuyến nghị và đầu ATX/EPS/PCIe, chiều dài GPU/PSU và khổ main, socket/chiều cao tản khí/khoảng trống RAM, SSD NVMe/kích thước/khe M.2. Xung đột đã biết bị loại; ưu tiên phương án ít mục chưa xác minh nhất trong ngân sách. Các model có hậu tố khác nhau (12400/12400F, RTX 5060/5060 Ti) được phân biệt.
+`product_component_specs.specs.verified_fields` ghi rõ từng trường có bằng chứng. Bộ kiểm tra build đối chiếu socket/dòng CPU, DDR/UDIMM/dung lượng/số thanh, mức nguồn GPU khuyến nghị và đầu ATX/EPS/PCIe, chiều dài GPU/PSU và khổ main, socket/chiều cao tản khí/khoảng trống RAM, SSD NVMe/kích thước/khe M.2. Xung đột đã biết bị loại. Khi tổng giá bằng nhau, ưu tiên phương án ít mục chưa xác minh hơn. Các model có hậu tố khác nhau (12400/12400F, RTX 5060/5060 Ti) được phân biệt.
 
 Không suy ra công suất đỉnh từ TDP, không tự điền mã linh kiện cho PC bộ, và không dùng cỡ radiator danh nghĩa để chứng nhận lắp vừa. BIOS thực tế, QVL/XMP/EXPO, đường đi cáp và thử tải vẫn cần kiểm tra khi lắp. Các bản nhập không có mã module RAM, revision bộ cáp PSU hoặc tổng độ dày AIO vẫn giữ ghi chú cần đối chiếu. Đặc biệt, nguồn GearVN của bản PC i5-12400F/RTX3050 chứa URL i5-13400F: dữ liệu lịch sử được giữ và đánh dấu khác biệt.
 

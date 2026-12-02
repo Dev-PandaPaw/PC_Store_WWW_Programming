@@ -24,7 +24,7 @@ public class AiAdvisorController {
     @GetMapping("/status")
     public ResponseEntity<?> status() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
-                "configured",ai.configured(),"model",ai.model(),"maxMessageLength",1200,"maxTurns",8));
+                "configured",ai.configured(),"componentBuildAvailable",true,"model",ai.model(),"maxMessageLength",1200,"maxTurns",8));
     }
     @PostMapping(value = "/chat", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AiAdvisorService.ChatResponse> chat(@RequestBody String body, HttpServletRequest request) {

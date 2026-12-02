@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /** Public presentation data backed by the same products used for orders and inventory. */
@@ -21,7 +22,14 @@ public class StorefrontCatalogRepository implements StorefrontCatalog {
 
     @Override
     public List<StoreProduct> products() {
-        String productsJson = repository.findStorefrontProductsJson(null, null, null, null, null, false, "featured");
+        return products(null, null, null);
+    }
+
+    @Override
+    public List<StoreProduct> products(String category, Long minPrice, Long maxPrice) {
+        String productsJson = repository.findStorefrontProductsJson(category, null, null,
+                minPrice == null ? null : BigDecimal.valueOf(minPrice),
+                maxPrice == null ? null : BigDecimal.valueOf(maxPrice), false, "featured");
         return json.convertValue(json.readTree(productsJson),
                 new TypeReference<List<StoreProduct>>() {});
     }

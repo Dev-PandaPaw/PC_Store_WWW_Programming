@@ -66,6 +66,7 @@ public class GameRequirementsService {
             String message = messages.get(index);
             ProductCriteria criteria = CriteriaParser.parse(message);
             if (CriteriaParser.hasExplicitGroup(message) && !criteria.groups().contains("pc")) return null;
+            if ("graphics".equals(criteria.purpose()) || "office".equals(criteria.purpose())) return null;
             String normalized = CriteriaParser.normalize(message);
             if (normalized.matches(".*(?:wukong|black myth|ngo khong|hac than thoai).*")) return "Black Myth: Wukong";
             var matcher = Pattern.compile("(?iu)(?:chơi|choi|chạy|chay|tựa game|tua game|game)\\s+(?:(?:được|duoc)\\s+)?(.+)").matcher(message);
@@ -74,7 +75,7 @@ public class GameRequirementsService {
                     .replaceFirst("(?iu)\\s+(?:dưới|duoi|từ|tu|ngân sách|ngan sach|tầm|tam|khoảng|khoang|với|voi|ở|o|độ phân giải|do phan giai|setting|1080p|1440p|2k|4k|fps)\\b.*", "")
                     .replaceAll("[?!.]+$", "").trim();
             String plain = CriteriaParser.normalize(title);
-            if (plain.matches("(?:game|game aaa|gaming|re|gia re|re nhat|muot|tot|gi|nao|game gi|game nao|van phong|hoc tap|do hoa)(?:\\s.*)?") || title.length() < 2 || title.length() > 100) continue;
+            if (plain.matches("(?:game|game aaa|gaming|re|gia re|re nhat|muot|tot|em|yen tinh|on dinh|tac vu nang|da nhiem nang|gi|nao|game gi|game nao|van phong|hoc tap|do hoa)(?:\\s.*)?") || title.length() < 2 || title.length() > 100) continue;
             return title;
         }
         return null;

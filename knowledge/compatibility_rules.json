@@ -1,0 +1,149 @@
+[
+  {
+    "id": "CR01",
+    "description": "CPU socket matches board",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR02",
+    "description": "CPU model supported by board and BIOS",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR03",
+    "description": "RAM DDR matches board",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR04",
+    "description": "RAM capacity supported",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR05",
+    "description": "DIMM count supported",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR06",
+    "description": "GPU PCIe slot supported",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR07",
+    "description": "GPU length and thickness fit case",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR08",
+    "description": "PSU capacity adequate for verified load",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR09",
+    "description": "PSU connectors match all parts",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR10",
+    "description": "Board form factor fits case",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR11",
+    "description": "PSU form factor fits case",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR12",
+    "description": "Cooler mounting supports CPU",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR13",
+    "description": "Cooler height fits case",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR14",
+    "description": "Radiator and simultaneous clearance fit",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR15",
+    "description": "SSD interface and form factor supported",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR16",
+    "description": "Storage lane sharing resolved",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR17",
+    "description": "Display output available",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR18",
+    "description": "Cooling adequate for expected load",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR19",
+    "description": "All required parts present",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR20",
+    "description": "Total live price within budget",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  },
+  {
+    "id": "CR21",
+    "description": "All products sellable and stock sufficient",
+    "severity": "HARD",
+    "onMissingData": "UNKNOWN",
+    "implementation": "REQUIRED"
+  }
+]

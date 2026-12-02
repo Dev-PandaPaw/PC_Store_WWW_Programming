@@ -76,7 +76,7 @@ function AdvisorChat({ storageKey }: { storageKey: string }) {
   const maxTurns=status?.maxTurns||8
   const remaining=Math.max(0,Math.ceil((retryAt-now)/1000))
   const ended=successful.length>=maxTurns
-  const ready=status?.configured===true
+  const ready=status?.configured===true || status?.componentBuildAvailable===true
 
   useLayoutEffect(() => {
     if (savedHistory.current === history) return
@@ -217,7 +217,7 @@ function AdvisorChat({ storageKey }: { storageKey: string }) {
             </div>
             <div className="ai-prompts">{prompts.map(prompt=><button type="button" key={prompt.text} disabled={!ready||loading||remaining>0} onClick={()=>send(prompt.text)}><strong>{prompt.title}</strong><small>{prompt.description}</small></button>)}</div>
           </div>}
-          {(statusError||status?.configured===false)&&<div className="ai-status-note" role="status"><TriangleAlert size={18}/><div><strong>Trợ lý AI tạm thời chưa sẵn sàng</strong><p>Bạn có thể kiểm tra lại kết nối hoặc quay lại sau.</p><button type="button" onClick={()=>setRefresh(value=>value+1)}>Kiểm tra lại kết nối</button></div></div>}
+          {(statusError||status?.configured===false)&&<div className="ai-status-note" role="status"><TriangleAlert size={18}/><div><strong>{ready ? 'Tư vấn cấu hình từ danh mục đang hoạt động' : 'Trợ lý AI tạm thời chưa sẵn sàng'}</strong><p>{ready ? 'Bạn có thể nhập yêu cầu build PC và ngân sách.' : 'Bạn có thể kiểm tra lại kết nối hoặc quay lại sau.'}</p><button type="button" onClick={()=>setRefresh(value=>value+1)}>Kiểm tra lại kết nối</button></div></div>}
           {storageError && <div className="ai-status-note" role="status"><TriangleAlert size={18}/><p>Trình duyệt chưa lưu được lịch sử tư vấn.</p></div>}
           {turns.map(turn=><div className="ai-turn" key={turn.id}>
             <div className="ai-user-message"><span>Bạn</span>{turn.attachment ? <ChatFilePreview attachment={turn.attachment} sent/> : turn.attachmentName && <span><Paperclip size={12}/> {turn.attachmentName}</span>}<p>{turn.question}</p></div>
@@ -236,9 +236,13 @@ function AdvisorChat({ storageKey }: { storageKey: string }) {
                   </div>}
                   {product.hardwareFit&&<div className="ai-hardware-fit"><strong>Đối chiếu theo thông số đã gửi</strong>{product.hardwareFit.checks.map((check,index)=><p key={index}>{check}</p>)}</div>}
                   <div className="ai-product__meta"><span className={`ai-stock${product.stockOnHand>0?' is-available':''}`}>{product.stockOnHand>0?'Còn hàng':'Đang kinh doanh'}</span><Link className="ai-product__link" to={`/products/${product.slug}`}>Chi tiết <ArrowRight size={12}/></Link></div>
-                  {product.reasons.some(reason=>reason.includes('tương thích'))&&<p className="ai-product__compatibility">Cần kiểm tra tương thích với cấu hình hiện tại.</p>}
+                  {!!product.reasons?.length && <ul className="ai-product__reasons">{product.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
                 </div>
               </article>)}</div>}
+              {turn.answer.buildAlternative && <>
+                <p className="ai-answer__text">{turn.answer.buildAlternative.message}</p>
+                <ComponentBuildCard build={turn.answer.buildAlternative.build} products={turn.answer.buildAlternative.products}/>
+              </>}
               {turn.answer.outcome==='no_match'&&<Link className="ai-empty-link" to="/catalog">Xem danh mục hiện tại <ArrowRight size={15}/></Link>}
             </div>}
             {turn.error&&<div className="ai-error" role="alert"><TriangleAlert size={19}/><div><p>{turn.error}</p>{turn.attachmentName && !turn.attachment && !turn.hardware

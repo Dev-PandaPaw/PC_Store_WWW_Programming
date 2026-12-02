@@ -117,6 +117,25 @@ paths:
                   outcome: {type: string, enum: [recommendations, clarification, no_match, out_of_scope]}
                   suggestions: {type: array, items: {type: string}, maxItems: 3}
                   criteria: {type: object, description: 'Server-derived category, purpose and budget constraints'}
+                  normalizedPrompt:
+                    type: object
+                    description: Normalized demand used to filter the catalog and retrieve candidates.
+                    properties:
+                      category: {type: string, nullable: true, enum: [gaming, graphics, office, null]}
+                      minPrice: {type: integer, nullable: true, description: Minimum price in VND}
+                      maxPrice: {type: integer, nullable: true, description: Maximum price in VND}
+                      selection: {type: string, enum: [prebuilt, components, products, both]}
+                      productGroups: {type: array, items: {type: string}}
+                      requirements: {type: object, description: Hardware constraints such as RAM or storage capacity}
+                      hardwarePlan: {type: object, description: Resolved workloads, hard requirements, soft priorities and their sources}
+                  buildAlternative:
+                    type: object
+                    nullable: true
+                    description: Separate-component alternative when comparing prebuilt PCs and a custom build with a budget.
+                    properties:
+                      message: {type: string}
+                      products: {type: array, description: Product cards with reasons for each component, items: {type: object}}
+                      build: {type: object, description: Same format as the top-level build report}
                   game:
                     type: object
                     nullable: true
@@ -126,17 +145,39 @@ paths:
                     nullable: true
                     description: >-
                       Separate-component build, never a prebuilt PC. Missing budget asks for clarification.
-                      Spring AI vector retrieval ranks current database products; a bounded server-side
-                      solver selects one purchasable item per required category within the total budget.
-                      Known compatibility conflicts are rejected. Unknown or draft specifications are
-                      explicitly needs_verification, never certified compatible. No-match returns no partial
-                      build as a complete PC. Preview uses actual product photos, not a rendered assembled PC.
+                      A bounded solver selects one purchasable item per required category within the total budget.
+                      Verified integrated graphics can replace a discrete GPU for eligible workloads.
+                      Known conflicts are rejected. Checks without sufficient evidence use needs_verification.
                     required: [status, total, budget, items, checks, missingCategories, retrieval]
                     properties:
                       status: {type: string, enum: [needs_verification, compatible, no_match]}
                       total: {type: integer, minimum: 0}
                       budget: {type: integer, minimum: 1}
-                      retrieval: {type: string, enum: [vector]}
+                      retrieval: {type: string, enum: [vector, catalog]}
+                      profile: {type: string, nullable: true, enum: [closest_budget, best_value, balanced, economy, workload, alternative, null]}
+                      summary: {type: string, nullable: true}
+                      fitReasons:
+                        type: array
+                        maxItems: 3
+                        items:
+                          type: object
+                          required: [title, detail]
+                          properties:
+                            title: {type: string}
+                            detail: {type: string}
+                      workloads: {type: array, items: {type: object}}
+                      evidence: {type: array, items: {type: object}}
+                      benchmarks: {type: array, items: {type: object}}
+                      decisions: {type: array, items: {type: object}}
+                      alternatives:
+                        type: array
+                        maxItems: 2
+                        items:
+                          type: object
+                          required: [build, products]
+                          properties:
+                            build: {type: object, description: Same format as the top-level build with an empty alternatives list}
+                            products: {type: array, maxItems: 8, items: {type: object}}
                       items:
                         type: array
                         maxItems: 8
@@ -157,6 +198,8 @@ paths:
                             label: {type: string}
                             status: {type: string, enum: [passed, needs_verification]}
                             detail: {type: string}
+                            compatibility: {type: string, enum: [COMPATIBLE, INCOMPATIBLE, UNKNOWN]}
+                            ruleIds: {type: array, items: {type: string}}
                       missingCategories: {type: array, items: {type: string}}
                   products:
                     type: array

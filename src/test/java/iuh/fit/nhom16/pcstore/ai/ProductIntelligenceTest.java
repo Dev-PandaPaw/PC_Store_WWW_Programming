@@ -10,6 +10,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
@@ -80,6 +81,26 @@ class ProductIntelligenceTest {
         assertTrue(search.search("laptop chơi game","ALL","featured",false,"client").products().isEmpty());
         assertFalse(search.search("G102","ALL","featured",false,"client").products().isEmpty());
         assertThrows(AiFailure.class,() -> search.search("x".repeat(301),"ALL","featured",false,"client"));
+    }
+    @Test void semanticShortlistRetainsAnAffordableCombinationForASharedBudget() {
+        var ranked = new ArrayList<StoreProduct>();
+        for (String category : List.of("pc-gaming", "monitor")) {
+            for (int i = 0; i < 4; i++) {
+                String id = category + "-" + i;
+                ranked.add(new StoreProduct(id, null, id, id, category, "", "", 8_000_000, 8_000_000,
+                        List.of(), 1, ""));
+            }
+            String id = category + "-budget";
+            ranked.add(new StoreProduct(id, null, id, id, category, "", "", 2_000_000, 2_000_000,
+                    List.of(), 1, ""));
+        }
+
+        var criteria = CriteriaParser.parse("PC và màn hình dưới 10 triệu");
+        var shortlist = ProductMatcher.rankedCandidates(ranked, criteria).stream().map(StoreProduct::id).toList();
+
+        assertEquals(8, shortlist.size());
+        assertEquals("pc-gaming-0", shortlist.getFirst());
+        assertTrue(shortlist.containsAll(List.of("pc-gaming-budget", "monitor-budget")));
     }
     @Test void adviceUsesCurrentDatabaseValuesAndRejectsForgedOrOverBudgetSelections() throws Exception {
         var criteria=CriteriaParser.parse("Chuột dưới 1 triệu");

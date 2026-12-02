@@ -37,6 +37,7 @@ class AiOptimizationTest {
 
         var catalog = mock(StorefrontCatalog.class);
         when(catalog.products()).thenReturn(products, products, updatedCatalog, updatedCatalog);
+        doCallRealMethod().when(catalog).products(nullable(String.class), nullable(Long.class), nullable(Long.class));
 
         var ai = mock(AiGateway.class);
         when(ai.model()).thenReturn("gemini-4-hydrogen");
@@ -92,6 +93,23 @@ class AiOptimizationTest {
         assertEquals(250, second.getFirst().price());
         assertEquals(1, second.getFirst().stockOnHand());
         verify(vectors, times(1)).similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class));
+    }
+
+    @Test
+    void scopedRetrievalKeepsEvidenceSeparateFromOtherCandidateSets() {
+        var vectors = mock(ProductVectorStore.class);
+        when(vectors.memoryDocumentCount()).thenReturn(1);
+        when(vectors.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
+                .thenReturn(List.of(new Document("doc-one", "indexed", Map.of("productId", "p1"))),
+                        List.of(new Document("doc-two", "indexed", Map.of("productId", "p2"))));
+        var service = new ProductRetrievalService(vectors, mock(ProductVectorIngestionService.class));
+        var p1 = new StoreProduct("p1", null, "p1", "RAM A", "ram", "", "", 100, 100, List.of(), 5, "");
+        var p2 = new StoreProduct("p2", null, "p2", "RAM B", "ram", "", "", 200, 200, List.of(), 5, "");
+
+        assertEquals(Map.of("p1", "doc-one"), service.retrieve("RAM", List.of(p1)).documentIds());
+        assertEquals(Map.of("p2", "doc-two"), service.retrieve("RAM", List.of(p2)).documentIds());
+        assertEquals(Map.of("p1", "doc-one"), service.retrieve("ram", List.of(p1)).documentIds());
+        verify(vectors, times(2)).similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class));
     }
 
     @Test

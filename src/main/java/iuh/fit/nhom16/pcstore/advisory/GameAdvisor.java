@@ -51,7 +51,7 @@ public class GameAdvisor {
                 "Mình chưa tra được nguồn yêu cầu cấu hình đáng tin cho “"+title+"”. Bạn cho mình tên đầy đủ/phiên bản game hoặc cấu hình tối thiểu từ nhà phát hành để đối chiếu nhé.",
                 List.of(),"clarification",null,criteria,List.of("Tôi muốn chơi Black Myth: Wukong","PC chơi game dưới 25 triệu","Tôi cung cấp tên game khác"));
         GameRequirements game = lookup.get();
-        List<StoreProduct> pool = read().stream().filter(p -> p.category().startsWith("pc-") && ProductMatcher.matches(p,criteria)).limit(32).toList();
+        List<StoreProduct> pool = read(criteria).stream().filter(p -> p.category().startsWith("pc-") && ProductMatcher.matches(p,criteria)).limit(32).toList();
         if (pool.isEmpty()) return noMatch(game,criteria,"Hiện không có PC trong danh mục đáp ứng ngân sách và bộ lọc bạn đưa ra.");
         List<Map<String,Object>> context = pool.stream().map(p -> Map.<String,Object>of("id",p.id(),"specs",p.specs(),"hardware",hardware(p))).toList();
         String fingerprint = game.title()+game.minimum()+game.recommended();
@@ -71,7 +71,7 @@ public class GameAdvisor {
             if (cache.size()>=1000) cache.clear();
             for (StoreProduct product : missing) cache.put(fingerprint+product.id()+product.specs(),new CachedAssessment(fresh.get(product.id()),now+86400000));
         }
-        List<StoreProduct> current = read().stream().filter(p -> pool.stream().anyMatch(old -> old.id().equals(p.id())) && ProductMatcher.matches(p,criteria)).toList();
+        List<StoreProduct> current = read(criteria).stream().filter(p -> pool.stream().anyMatch(old -> old.id().equals(p.id())) && ProductMatcher.matches(p,criteria)).toList();
         List<Rated> rated = new ArrayList<>();
         for (StoreProduct product : current) {
             StoreProduct before = pool.stream().filter(p -> p.id().equals(product.id())).findFirst().orElseThrow();
@@ -162,7 +162,10 @@ public class GameAdvisor {
         }
         return new Hardware(cpu,gpu,ram,storage,ssd);
     }
-    private List<StoreProduct> read() { try { return catalog.products(); } catch (RuntimeException e) { throw new AiFailure(503,"CATALOG_UNAVAILABLE","Chưa đọc được danh mục sản phẩm."); } }
+    private List<StoreProduct> read(ProductCriteria criteria) {
+        try { return catalog.products(AdvisorPrompt.pcCategory(criteria.purpose()), criteria.minBudget(), criteria.maxBudget()); }
+        catch (RuntimeException e) { throw new AiFailure(503,"CATALOG_UNAVAILABLE","Chưa đọc được danh mục sản phẩm."); }
+    }
     private static String money(long value) { return NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(value)+" ₫"; }
     private static AiFailure invalid() { return new AiFailure(502,"AI_INVALID_COMPARISON","Chưa xác minh được kết quả đối chiếu cấu hình. Bạn vui lòng thử lại."); }
 }

@@ -44,12 +44,13 @@ class ComponentBuildHttpTest {
         var items=ComponentBuildAdvisorTest.fixtures();
         vectors.add(items.stream().map(item->new Document(item.product().searchable(),Map.of("productId",item.id().toString()))).toList());
         var catalog=mock(RecommendationCatalog.class);
-        when(catalog.indexableProducts()).thenReturn(items);
+        when(catalog.buildCandidates(anyList(), anyLong())).thenReturn(items);
         when(catalog.findAll(anySet())).thenReturn(items.stream().collect(Collectors.toMap(RecommendationCatalog.Item::id,i->i)));
         var settings=new AiSettings("simulation-key-not-real","gemini-3.5-flash-lite",chatBase,2500,100,1000,10000,true);
         ai=new AiGateway(settings,new AiLimiter(settings),json);
         var retrieval=new ProductRetrievalService(vectors,mock(ProductVectorIngestionService.class));
-        var builds=new ComponentBuildAdvisor(catalog,retrieval,ai,json);
+        var knowledge=new KnowledgeRetriever(context.getBean(org.springframework.ai.embedding.EmbeddingModel.class));
+        var builds=new ComponentBuildAdvisor(catalog,retrieval,new BenchmarkEvaluator(List.of()),json,knowledge);
         var storefront=mock(StorefrontCatalog.class); when(storefront.products()).thenReturn(items.stream().map(RecommendationCatalog.Item::product).toList());
         advisor=new AiAdvisorService(storefront,ai,json,mock(GameAdvisor.class),builds,retrieval);
         mvc=MockMvcBuilders.standaloneSetup(new AiAdvisorController(advisor,ai,json)).setControllerAdvice(new AiExceptionHandler()).build();
@@ -64,22 +65,26 @@ class ComponentBuildHttpTest {
         assertEquals(200,response.statusCode());
     }
     String request(String message) { return json.writeValueAsString(new AiAdvisorService.ChatRequest(message,List.of())); }
-    @Test void realHttpEmbeddingRetrievalAndStructuredChoiceProduceCompleteBuild() throws Exception {
+    @Test void realHttpEmbeddingRetrievalAndTheOptimizerProduceCompleteBuild() throws Exception {
         mvc.perform(post("/api/ai/chat").contentType("application/json").content(request("Build PC linh kiện rời chơi Valorant dưới 20 triệu")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("recommendations"))
                 .andExpect(jsonPath("$.products.length()").value(8)).andExpect(jsonPath("$.build.total").value(12_500_000))
-                .andExpect(jsonPath("$.build.retrieval").value("vector")).andExpect(jsonPath("$.build.status").value("needs_verification"));
+                .andExpect(jsonPath("$.build.retrieval").value("vector")).andExpect(jsonPath("$.build.status").value("needs_verification"))
+                .andExpect(jsonPath("$.build.evidence[?(@.id == 'KB-VALORANT')]").isNotEmpty())
+                .andExpect(jsonPath("$.build.decisions.length()").value(8));
         var followup=advisor.advise(new AiAdvisorService.ChatRequest("Ngân sách 20 triệu",List.of(
                 new AiAdvisorService.HistoryItem("user","Mình muốn build linh kiện rời thành PC"),
                 new AiAdvisorService.HistoryItem("assistant","Bạn có ngân sách bao nhiêu?"))),"client");
         assertEquals(8,followup.products().size()); assertEquals(20_000_000,followup.build().budget());
     }
-    @Test void forgedBuildAndProviderErrorsNeverReturnUnverifiedCards() throws Exception {
+    @Test void optimizerDoesNotDependOnGeneratedChoicesAndFallsBackOnEmbeddingQuota() throws Exception {
         control(chatBase,"forgedbuild");
         mvc.perform(post("/api/ai/chat").contentType("application/json").content(request("Build PC dưới 20 triệu")))
-                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.error.code").value("AI_INVALID_BUILD"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.products.length()").value(8));
         control(vectorBase,"quota");
         mvc.perform(post("/api/ai/chat").contentType("application/json").content(request("Build PC dưới 20 triệu")))
-                .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.error.code").value("VECTOR_QUOTA_EXCEEDED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.build.retrieval").value("vector"));
+        mvc.perform(post("/api/ai/chat").contentType("application/json").content(request("Build PC dưới 21 triệu")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.build.retrieval").value("catalog"));
     }
 }

@@ -19,9 +19,12 @@ class GameAdviceTest {
         assertNull(GameRequirementsService.gameTitle(List.of("PC chơi Wukong","Chuột giá rẻ chơi game")));
         assertNull(GameRequirementsService.gameTitle(List.of("PC chơi game dưới 25 triệu")));
         assertNull(GameRequirementsService.gameTitle(List.of("PC chơi game [test:provider]")));
+        assertNull(GameRequirementsService.gameTitle(List.of("PC chơi Wukong", "Tư vấn PC chạy Blender dưới 25 triệu")));
+        assertNull(GameRequirementsService.gameTitle(List.of("PC chạy êm dưới 25 triệu")));
     }
     @Test void cheapRulesApplyAfterBudgetAvailabilityAndCategoryAndKeepPriceTies() throws Exception {
         var catalog=mock(StorefrontCatalog.class); when(catalog.products()).thenReturn(ProductIntelligenceTest.products());
+        doCallRealMethod().when(catalog).products(nullable(String.class), nullable(Long.class), nullable(Long.class));
         var ai=ProductIntelligenceTest.unavailable();
         var search=new SmartSearchService(catalog,ai);
         for(String query:List.of("Chuột giá rẻ chơi game","Chuột giá rẻ nhất chơi game","chuot re nhat","Chuột rẻ nhất dưới 1 triệu")) {

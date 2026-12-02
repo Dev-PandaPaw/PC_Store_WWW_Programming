@@ -40,6 +40,16 @@ public class JdbcRecommendationCatalog implements RecommendationCatalog {
         query(" WHERE p.id IN (:ids)", Map.of("ids", ids)).forEach(item -> found.put(item.id(), item));
         return found;
     }
+
+    @Override public List<Item> buildCandidates(List<String> categories, long maxPrice) {
+        if (categories.isEmpty()) return List.of();
+        return query("""
+                 WHERE p.status='ACTIVE' AND c.slug IN (:categories)
+                   AND p.price > 0 AND p.price <= :maxPrice
+                   AND p.reserved_quantity >= 0 AND p.stock_on_hand > p.reserved_quantity
+                 ORDER BY p.id
+                """, Map.of("categories", categories, "maxPrice", maxPrice));
+    }
     @Override public List<Item> indexableProducts() {
         return query(" WHERE p.status='ACTIVE' AND s.product_id IS NOT NULL AND c.slug IN "
                 + "('cpu','mainboard','vga','ram','storage','cooling','case','psu','monitor','mouse','keyboard') ORDER BY p.id", Map.of());

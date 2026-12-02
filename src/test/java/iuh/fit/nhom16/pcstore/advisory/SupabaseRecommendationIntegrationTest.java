@@ -137,6 +137,20 @@ class SupabaseRecommendationIntegrationTest {
         assertTrue(recommendations.similar(source,List.of()).products().isEmpty());
         System.out.println("PASS Supabase migrations, cosine 768D, history isolation, live stock/socket guardrails (vector namespace: "+extensionSchema+")");
     }
+    @Test void buildCandidatesReadLivePartsWithoutAStorefrontRecord() {
+        UUID direct = product("cpu", 150, 4, 1, "LGA1700");
+        jdbc.update("DELETE FROM storefront_products WHERE product_id=?", direct);
+        product("pc-gaming", 140, 5, 0, "LGA1700");
+        var candidate = catalog.buildCandidates(List.of("cpu"), 150).stream()
+                .filter(item -> item.id().equals(direct)).findFirst().orElseThrow();
+        assertEquals(150, candidate.product().price());
+        assertEquals(3, candidate.product().stockOnHand());
+        assertEquals("LGA1700", candidate.socket());
+        assertTrue(catalog.buildCandidates(List.of("cpu"), 149).stream().noneMatch(item -> item.id().equals(direct)));
+        jdbc.update("UPDATE products SET reserved_quantity=stock_on_hand WHERE id=?", direct);
+        assertTrue(catalog.buildCandidates(List.of("cpu"), 150).stream().noneMatch(item -> item.id().equals(direct)));
+    }
+
     @Test void catalogReadsStructuredSocketJsonWithoutLegacyColumn() {
         jdbc.execute("ALTER TABLE product_component_specs ADD COLUMN specs JSONB NOT NULL DEFAULT '{}'::jsonb");
         jdbc.update("UPDATE product_component_specs SET specs=jsonb_build_object('socket',socket)");

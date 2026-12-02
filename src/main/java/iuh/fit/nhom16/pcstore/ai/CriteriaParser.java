@@ -8,6 +8,8 @@ import java.util.regex.Matcher;
 /** Explicit user constraints remain authoritative even when AI is unavailable or misinterprets them. */
 public final class CriteriaParser {
     private CriteriaParser() {}
+    public static final String VIDEO_EDITING_ALIASES = "\\b(?:(?:chinh sua|bien tap|cat ghep|cat dung|dung|edit)\\s+video"
+            + "|dung phim|video editing|premiere|davinci|capcut)\\b";
     private static final Map<String, String> ALIASES = new LinkedHashMap<>();
     static {
         ALIASES.put("pc", "\\bpc\\b|bo may|may tinh|cau hinh|workstation|desktop");
@@ -46,20 +48,32 @@ public final class CriteriaParser {
             if (a > 0 && Math.max(a,b) <= 500_000_000) return new Budget(Math.min(a,b), Math.max(a,b));
         }
         Matcher matcher = Pattern.compile("(\\d+(?:[.,]\\d+)*)\\s*(trieu|tr|cu|nghin|ngan|k|vnd|dong|d|₫)(\\d{1,3})?(?=\\s|$|[,.!?])").matcher(text);
-        Long value = null;
+        Long minimum = null, maximum = null;
         while (matcher.find()) {
             if (matcher.group(2).equals("k") && Set.of("2","4","8").contains(matcher.group(1))
                     && !has(text.substring(Math.max(0,matcher.start()-15),matcher.start()), "ngan sach|gia|duoi|toi da")) continue;
             long n = amount(matcher.group(1),matcher.group(2),matcher.group(3));
-            if (n >= 1000 && n <= 500_000_000) value = n;
+            if (n >= 1000 && n <= 500_000_000) {
+                if (minimumAmount(text, matcher.start())) minimum = n;
+                else maximum = n;
+            }
         }
-        if (value == null) {
+        if (minimum == null && maximum == null) {
             Matcher full = Pattern.compile("\\b(\\d{1,3}(?:\\.\\d{3}){2}|\\d{6,9})\\b").matcher(text);
-            if (full.find()) { long n = Long.parseLong(full.group(1).replace(".","")); if (n <= 500_000_000) value = n; }
+            if (full.find()) {
+                long n = Long.parseLong(full.group(1).replace(".",""));
+                if (n <= 500_000_000) {
+                    if (minimumAmount(text, full.start())) minimum = n;
+                    else maximum = n;
+                }
+            }
         }
-        if (value == null) return null;
-        return has(text, "\\b(tren|it nhat|tu)\\b") && !has(text,"duoi|toi da|khong qua|tam|khoang")
-                ? new Budget(value,null) : new Budget(null,value);
+        return minimum == null && maximum == null ? null : new Budget(minimum, maximum);
+    }
+
+    private static boolean minimumAmount(String text, int offset) {
+        return Pattern.compile("\\b(?:tren|it nhat|toi thieu|tu)\\s*(?:(?:muc|gia|ngan sach)\\s*)?$")
+                .matcher(text.substring(Math.max(0, offset - 32), offset)).find();
     }
     public static ProductCriteria parse(String message) { return parse(message, ProductCriteria.empty()); }
     public static boolean hasExplicitGroup(String message) {
@@ -84,14 +98,12 @@ public final class CriteriaParser {
             groups = new ArrayList<>(List.of(primary));
         }
         else if (groups.contains("vga") && !groups.contains("pc")) groups.remove("monitor");
-        String purpose = has(text,"do hoa|render|dung phim|blender|thiet ke|premiere|3d") ? "graphics"
-                : has(text,"van phong|hoc tap|hoc online|excel|word|ke toan") ? "office"
-                : has(text,"gaming|choi game|valorant|lien minh|\\blol\\b|\\bcs2\\b|pubg|fps|ban sung") ? "gaming" : null;
+        String purpose = purpose(text);
         Budget budget = budget(message);
         boolean stock = has(text,"con hang|san hang|co san|mua ngay") || previous.inStockOnly();
         if (has(text,"het hang cung duoc|tham khao|khong can con hang")) stock = false;
         boolean cheaper = has(text,"\\bre\\b|tiet kiem|gia thap|binh dan|sinh vien") || previous.cheaper();
-        if (has(text,"khong can re|khong uu tien gia|xem tat ca|nhieu lua chon|so sanh cac")) cheaper = false;
+        if (has(text,"khong can re|khong uu tien gia|xem tat ca|nhieu lua chon|so sanh cac|(?:sat|gan) (?:voi )?(?:muc )?(?:ngan sach|gia tien)|dung ngan sach")) cheaper = false;
         Long min = budget == null ? previous.minBudget() : budget.min();
         Long max = budget == null ? previous.maxBudget() : budget.max();
         boolean cheapest = cheaper && (has(text,"re nhat|gia thap nhat") || min == null && max == null
@@ -110,6 +122,11 @@ public final class CriteriaParser {
         if (groups.isEmpty() && purpose != null) groups.add("pc");
         return new ProductCriteria(List.copyOf(groups), purpose != null ? purpose : previous.purpose(),
                 min, max, stock, cheaper, cheapest, keywords.isEmpty() && !newGroup ? previous.keywords() : List.copyOf(keywords));
+    }
+    public static String purpose(String normalizedText) {
+        return has(normalizedText,"do hoa|render|blender|thiet ke|3d|" + VIDEO_EDITING_ALIASES) ? "graphics"
+                : has(normalizedText,"van phong|hoc tap|hoc online|excel|word|ke toan") ? "office"
+                : has(normalizedText,"gaming|choi game|valorant|lien minh|\\blol\\b|\\bcs2\\b|pubg|fps|ban sung") ? "gaming" : null;
     }
     public static boolean unsupported(String query) { return has(normalize(query), "laptop|may tinh xach tay|ban ghe|ghe gaming"); }
 }

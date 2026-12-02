@@ -20,15 +20,27 @@ export interface AdvisorResponse {
   criteria: { groups: string[]; maxBudget: number | null; purpose: string | null };
   game?: GameReport | null;
   build?: ComponentBuild | null;
+  buildAlternative?: {message: string; products: AdvisorProduct[]; build: ComponentBuild} | null;
 }
 export interface ComponentBuild {
   status: 'compatible' | 'needs_verification' | 'no_match';
-  total: number; budget: number; retrieval: 'vector';
+  total: number; budget: number; retrieval: 'vector' | 'catalog';
   items: {category: string; label: string; productId: string; quantity: number}[];
-  checks: {label: string; status: 'passed' | 'needs_verification'; detail: string}[];
+  checks: {label: string; status: 'passed' | 'needs_verification'; detail: string; compatibility?: CompatibilityStatus}[];
   missingCategories: string[];
+  profile?: 'closest_budget' | 'best_value' | 'balanced' | 'economy' | 'workload' | 'alternative';
+  summary?: string;
+  fitReasons?: {title: string; detail: string}[];
+  alternatives?: {products: AdvisorProduct[]; build: ComponentBuild}[];
+  workloads?: {id: string; label: string; secondary: boolean; evidenceId: string | null}[];
+  evidence?: {id: string; title: string; sourceUrl: string | null; note: string}[];
+  benchmarks?: {evidenceId: string; hardwareModel: string; testName: string; softwareVersion: string; score: number;
+    unit: string; sourceUrl: string; verifiedAt: string}[];
+  decisions?: {productId: string; componentType: string; matchedRequirements: string[]; evidenceIds: string[];
+    advantages: string[]; limitations: string[]; tradeOffs: string[]; compatibilityStatus: CompatibilityStatus}[];
 }
-export interface AdvisorStatus {configured: boolean; model: string; maxMessageLength: number; maxTurns: number}
+type CompatibilityStatus = 'COMPATIBLE' | 'INCOMPATIBLE' | 'UNKNOWN'
+export interface AdvisorStatus {configured: boolean; componentBuildAvailable?: boolean; model: string; maxMessageLength: number; maxTurns: number}
 export interface HardwarePart {
   category: string; model: string; socket: string; memoryType: '' | 'DDR3' | 'DDR4' | 'DDR5';
   capacityGb: number; wattageW: number; confidence: 'high' | 'low';

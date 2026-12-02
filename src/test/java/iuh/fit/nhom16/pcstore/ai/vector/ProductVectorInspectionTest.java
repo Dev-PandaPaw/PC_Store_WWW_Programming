@@ -1,6 +1,8 @@
 package iuh.fit.nhom16.pcstore.ai.vector;
 
 import iuh.fit.nhom16.pcstore.ai.AiFailure;
+import iuh.fit.nhom16.pcstore.catalog.api.dto.StoreProduct;
+import iuh.fit.nhom16.pcstore.catalog.application.ProductRetrievalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -19,6 +21,26 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ProductVectorInspectionTest {
+    @Test void catalogRetrievalScopesTheInMemoryVectorSearchToEligibleProducts() {
+        var embedding = mock(EmbeddingModel.class);
+        var eligible = new StoreProduct("eligible", null, "eligible", "Eligible PC", "pc-gaming", "PixelCore",
+                "", 12_000_000, 12_000_000, List.of(), 1, "");
+        var validDocument = new Document("eligible-doc", "Eligible", Map.of("productId", eligible.id()));
+        var closerDocument = new Document("excluded-doc", "Excluded", Map.of("productId", "excluded"));
+        when(embedding.embed(validDocument)).thenReturn(new float[]{0.5f, 0.5f});
+        when(embedding.embed(closerDocument)).thenReturn(new float[]{1f, 0f});
+        when(embedding.embed("query")).thenReturn(new float[]{1f, 0f});
+        var store = new ProductVectorStore(embedding);
+        store.replaceAll(List.of(closerDocument, validDocument));
+        var retrieval = new ProductRetrievalService(store, mock(ProductVectorIngestionService.class));
+
+        var evidence = retrieval.retrieve("query", List.of(eligible));
+
+        assertEquals(List.of(eligible), evidence.products());
+        assertEquals(Map.of(eligible.id(), validDocument.getId()), evidence.documentIds());
+        verify(embedding).embed("query");
+    }
+
     @Test void listsCompleteActualVectorsWithoutEmbeddingAgainOrReadingCatalog() {
         var embedding = mock(EmbeddingModel.class);
         float[] vector = new float[768];

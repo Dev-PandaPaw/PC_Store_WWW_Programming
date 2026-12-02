@@ -90,6 +90,8 @@ class HardwareAttachmentHttpTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.readable").value(false));
         control("quota");
         mvc.perform(multipart("/api/ai/attachments/analyze").file(new MockMultipartFile("file","x.txt","text/plain","specs".getBytes())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.readable").value(false));
+        mvc.perform(multipart("/api/ai/attachments/analyze").file(new MockMultipartFile("file","x.txt","text/plain","different specs".getBytes(StandardCharsets.UTF_8))))
                 .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After","60"));
         mvc.perform(multipart("/api/ai/attachments/analyze").file(new MockMultipartFile("file","x.svg","image/svg+xml","<svg/>".getBytes())))
                 .andExpect(status().isUnsupportedMediaType());

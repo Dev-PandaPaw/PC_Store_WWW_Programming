@@ -30,6 +30,7 @@ class SpringAiHttpTest {
         var settings=new AiSettings("simulation-key-not-real","gemini-3.5-flash-lite",System.getProperty("ai.simulation.url"),2500,100,1000,10000,true);
         ai=new AiGateway(settings,new AiLimiter(settings),ProductIntelligenceTest.JSON);
         catalog=mock(StorefrontCatalog.class); when(catalog.products()).thenReturn(ProductIntelligenceTest.products());
+        doCallRealMethod().when(catalog).products(nullable(String.class), nullable(Long.class), nullable(Long.class));
         search=new SmartSearchService(catalog,ai);
         advisor=new AiAdvisorService(catalog,ai,ProductIntelligenceTest.JSON);
         mvc=MockMvcBuilders.standaloneSetup(new SmartSearchController(search),new AiAdvisorController(advisor,ai,ProductIntelligenceTest.JSON))
