@@ -10,11 +10,15 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import java.text.NumberFormat;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /** Retrieves real products, constructs complete BOMs, then lets Spring AI choose a validated option. */
 @Service
 public class ComponentBuildAdvisor {
+    private static final long CHOICE_CACHE_TTL_MS = 15 * 60_000L;
+    private static final int MAX_CHOICE_CACHE = 200;
+    private record CachedChoice(BuildChoice choice, long expiresAt) {}
     public record BuildItem(String category,String label,String productId,int quantity) {}
     public record Check(String label,String status,String detail) {}
     public record BuildReport(String status,long total,long budget,List<BuildItem> items,List<Check> checks,
@@ -36,6 +40,7 @@ public class ComponentBuildAdvisor {
     private final ProductRetrievalService retrieval;
     private final AiGateway ai;
     private final JsonMapper json;
+    private final Map<String, CachedChoice> choiceCache = new ConcurrentHashMap<>();
 
     public ComponentBuildAdvisor(RecommendationCatalog catalog,ProductRetrievalService retrieval,AiGateway ai,JsonMapper json) {
         this.catalog=catalog; this.retrieval=retrieval; this.ai=ai; this.json=json;
@@ -109,10 +114,25 @@ public class ComponentBuildAdvisor {
                     Map.of("id",item.product().id(),"name",item.product().name(),"category",item.product().category(),
                             "price",item.product().price(),"specs",item.product().specs(),"retrievalRank",relevance.getOrDefault(item.id().toString(),Integer.MAX_VALUE))).toList()));
         }
-        BuildChoice choice=ai.ask(SYSTEM,Map.of("conversation",messages,"budget",criteria.maxBudget(),"options",context),BuildChoice.class,client);
+        String cacheKey = json.writeValueAsString(Map.of(
+                "messages", messages.stream().map(m -> CriteriaParser.normalize(m).trim().replaceAll("\\s+", " ")).toList(),
+                "budget", criteria.maxBudget(),
+                "options", choices.stream().map(o -> o.items().stream().map(item -> item.id().toString()).toList()).toList()));
+        long now = System.currentTimeMillis();
+        CachedChoice cached = choiceCache.get(cacheKey);
+        BuildChoice choice;
+        if (cached != null && cached.expiresAt() > now) {
+            choice = cached.choice();
+        } else {
+            choice = ai.ask(SYSTEM, Map.of("conversation", messages, "budget", criteria.maxBudget(), "options", context), BuildChoice.class, client);
+        }
         int selected=-1;
         if(choice!=null) for(int i=0;i<choices.size();i++) if(("build-"+i).equals(choice.optionId())) selected=i;
         if(selected<0) throw new AiFailure(502,"AI_INVALID_BUILD","Chưa xác minh được cấu hình AI lựa chọn. Bạn vui lòng thử lại.");
+        if (cached == null || cached.expiresAt() <= now) {
+            if (choiceCache.size() >= MAX_CHOICE_CACHE) choiceCache.clear();
+            choiceCache.put(cacheKey, new CachedChoice(choice, now + CHOICE_CACHE_TTL_MS));
+        }
         Option option=choices.get(selected);
         Map<UUID,Item> refreshed=catalog.findAll(new HashSet<>(option.items().stream().map(Item::id).toList()));
         List<Item> items=option.items().stream().map(item->refreshed.get(item.id())).toList();
