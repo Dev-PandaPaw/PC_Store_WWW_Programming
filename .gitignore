@@ -56,5 +56,8 @@ UI/
 graphify-out/
 .graphify*
 
+#docs
+docs/*
+
 
 

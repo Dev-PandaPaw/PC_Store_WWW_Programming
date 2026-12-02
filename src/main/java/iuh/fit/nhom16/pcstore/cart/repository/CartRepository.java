@@ -18,7 +18,8 @@ import java.util.UUID;
 @Repository
 public class CartRepository {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final TypeReference<Map<UUID, List<UUID>>> PACKS_TYPE = new TypeReference<>() {};
+    private static final TypeReference<Map<UUID, List<UUID>>> PACKS_TYPE = new TypeReference<>() {
+    };
     private final CartJpaRepository carts;
     private final CartMergeReceiptJpaRepository mergeReceipts;
     private final CartAddOperationJpaRepository addOperations;
@@ -56,7 +57,7 @@ public class CartRepository {
         return session;
     }
 
-    /** One snapshot query; reading a cart must not wait for an in-flight writer's row lock. */
+
     public CartSession read(UUID userId) {
         return carts.findSnapshotByUserId(userId).map(this::toSession).orElseGet(CartSession::new);
     }

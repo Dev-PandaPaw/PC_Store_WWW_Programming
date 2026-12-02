@@ -18,7 +18,8 @@ import java.util.UUID;
 public interface CartJpaRepository extends JpaRepository<CartEntity, UUID> {
 
     @Modifying
-    @Query(value = "INSERT INTO carts(id, user_id) VALUES (:id, :userId) ON CONFLICT (user_id) DO NOTHING", nativeQuery = true)
+    @Query(value = "INSERT INTO carts(id, user_id) VALUES (:id, :userId) ON CONFLICT (user_id) DO NOTHING",
+            nativeQuery = true)
     int ensureCartExists(@Param("id") UUID id, @Param("userId") UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
