@@ -10,11 +10,15 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /** Reference-machine facts never become new-purchase model keywords. Known conflicts are rejected in Java. */
 @Service
 public class HardwareMatchAdvisor {
+    private static final long DECISION_CACHE_TTL_MS = 15 * 60_000L;
+    private static final int MAX_DECISION_CACHE = 200;
+    private record CachedDecision(AiAdvisorService.Decision decision, long expiresAt) {}
     private static final Set<String> MODEL_CATEGORIES = Set.of("cpu", "vga");
     private static final Pattern MODEL_OPTIONS = Pattern.compile("\\s*/\\s*|\\s+(?:hoac|or)\\s+");
     private static final Pattern CPU_MODEL = Pattern.compile("\\bi[3579][- ]?\\d{4,5}[a-z]*\\b|\\bryzen\\s*[3579]\\s*\\d{4}[a-z0-9]*\\b");
@@ -38,6 +42,7 @@ public class HardwareMatchAdvisor {
     private final ComponentBuildAdvisor builds;
     private final AiGateway ai;
     private final JsonMapper json;
+    private final Map<String, CachedDecision> decisionCache = new ConcurrentHashMap<>();
     public HardwareMatchAdvisor(StorefrontCatalog storefront,RecommendationCatalog catalog,ProductRetrievalService retrieval,
                                 ComponentBuildAdvisor builds,AiGateway ai,JsonMapper json) {
         this.storefront=storefront; this.catalog=catalog; this.retrieval=retrieval; this.builds=builds; this.ai=ai; this.json=json;
@@ -88,8 +93,23 @@ public class HardwareMatchAdvisor {
         List<StoreProduct> ranked=retrieval.rank(query,pool);
         List<StoreProduct> candidates=ProductMatcher.candidates(ranked,criteria);
         if(candidates.isEmpty()) return response("Chưa chọn được đủ các nhóm trong tổng ngân sách. Hãy điều chỉnh ngân sách hoặc tìm từng nhóm linh kiện.",List.of(),"no_match",criteria,null);
-        var decision=ai.ask(SYSTEM,Map.of("hardwareContext",hardware,"conversation",messages,"constraints",criteria,"candidates",candidates.stream()
-                .map(p->Map.of("id",p.id(),"name",p.name(),"category",p.category(),"price",p.price(),"specs",p.specs())).toList()),AiAdvisorService.Decision.class,client);
+        String cacheKey = json.writeValueAsString(Map.of(
+                "hardware", hardware,
+                "messages", messages.stream().map(m -> CriteriaParser.normalize(m).trim().replaceAll("\\s+", " ")).toList(),
+                "criteria", criteria,
+                "candidateIds", candidates.stream().map(StoreProduct::id).toList()));
+        long now = System.currentTimeMillis();
+        CachedDecision cached = decisionCache.get(cacheKey);
+        AiAdvisorService.Decision decision;
+        if (cached != null && cached.expiresAt() > now) {
+            decision = cached.decision();
+        } else {
+            decision = ai.ask(SYSTEM, Map.of("hardwareContext", hardware, "conversation", messages, "constraints", criteria, "candidates", candidates.stream()
+                    .map(p -> Map.of("id", p.id(), "name", p.name(), "category", p.category(), "price", p.price(), "specs", p.specs())).toList()), AiAdvisorService.Decision.class, client);
+            AiAdvisorService.validateDecision(decision);
+            if (decisionCache.size() >= MAX_DECISION_CACHE) decisionCache.clear();
+            decisionCache.put(cacheKey, new CachedDecision(decision, now + DECISION_CACHE_TTL_MS));
+        }
         AiAdvisorService.validateDecision(decision);
         if(!decision.intent().equals("recommend")) return response("Bạn muốn ưu tiên mức giá, dung lượng hay model cụ thể nào khi đối chiếu thông số này?",List.of(),"clarification",criteria,ai.model());
         Set<String> allowed=new HashSet<>(candidates.stream().map(StoreProduct::id).toList());
