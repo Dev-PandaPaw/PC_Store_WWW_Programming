@@ -34,6 +34,7 @@ public class SmartSearchService {
             Không đưa chuột, PC, chơi game, cá nhân, giá rẻ, nhu cầu, hoặc số tiền vào keywords.
             Không tự thêm hãng, thông số, sản phẩm gợi ý. Giữ nguyên model như G102, RTX 5060 Ti.
             Không dây/bluetooth = wireless, màu trắng = white. inStockOnly chỉ true nếu cần còn hàng.
+            Màn hình cong = curved; màn hình siêu rộng = ultrawide. Giữ model và bán kính cong như 1000R.
             Với nội dung không liên quan sản phẩm PC, groups=[], keywords=[từ khóa gốc].
             """;
 

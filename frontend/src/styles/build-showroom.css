@@ -102,6 +102,8 @@
 .showroom-build-presets strong { color: var(--sr-ink); font-size: 11px; line-height: 1.25; }
 .showroom-build-presets span { color: var(--sr-muted); font-size: 10px; }
 .showroom-build-presets small { color: #f4d49b; font-size: 10px; }
+.showroom-cart-status { margin: 10px 0; color: var(--sr-muted); font-size: 12px; }
+.showroom-cart-status .showroom-secondary button { min-height: 44px; padding: 0 10px; border: 1px solid var(--sr-edge); border-radius: 6px; color: var(--sr-accent); font-size: 12px; }
 .showroom-summary-actions { display: flex; gap: 5px; align-items: center; }
 .showroom-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-height: 44px; border-radius: 6px; padding: 5px 8px; color: #102029; background: var(--sr-accent); font-size: 12px !important; font-weight: 700 !important; }
 .showroom-primary svg { flex-shrink: 0; }

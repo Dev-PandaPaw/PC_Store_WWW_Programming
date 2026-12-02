@@ -88,7 +88,8 @@ function createGlowTexture() {
 }
 
 function addLed(parent, effects, material, {
-  position, size, reach, lightPosition = position, rotation = 0, diffuser = false,
+  position, size, reach, lightPosition = position, rotation = 0, diffuser = false, offColor,
+  emission = diffuser ? 1.8 : 3.0,
 }) {
   effects.glowTexture ??= createGlowTexture()
   const halo = new T.Mesh(new T.PlaneGeometry(...size), new T.MeshBasicMaterial({
@@ -102,7 +103,7 @@ function addLed(parent, effects, material, {
   const light = new T.PointLight('#ffffff', 0, reach, 2)
   light.position.set(...lightPosition)
   parent.add(halo, light)
-  const led = { material, halo, light, diffuser }
+  const led = { material, halo, light, diffuser, offColor, emission }
   effects.leds.push(led)
   return led
 }
@@ -262,14 +263,15 @@ function caseFrame(root, palette, effects, layout) {
     for (const x of [-front, front]) box(root, trim, [.014, thin ? .005 : .012, width], [x - Math.sign(x) * .006, y, 0], .0012)
   }
   if (profile.lightRails) {
-    const railMaterial = metal('#d8dbdf', .50, .03)
-    for (const y of [lower + .004, top - .008]) {
-      box(root, railMaterial, [length - .017, .0028, .0025], [0, y, side])
-      box(root, railMaterial, [.0025, .0028, width - .018], [front - .002, y, 0])
+    const railMaterial = metal('#313337', .65, .02)
+    for (const y of [lower + .003, top - .008]) {
+      box(root, railMaterial, [length - .009, .0028, .0025], [.0045, y, side])
+      box(root, railMaterial, [.0025, .0028, width - .009], [front + .0005, y, .0045])
     }
     addLed(root, effects, railMaterial, {
       position: [0, top - .015, side + .001], size: [length, .02], reach: .08,
       lightPosition: [0, top - .022, side - .018],
+      offColor: railMaterial.color.clone(), emission: 1.6,
     })
   }
   box(root, frame, [length - .008, .006, width - .009], [0, lower - .010, 0], .0012)

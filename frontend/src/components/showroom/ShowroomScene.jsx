@@ -300,7 +300,7 @@ function ShowroomScene({ parts, monitor, monitorPrompt, settings, command, onPic
           assembly.effects.rotors.forEach(rotor => { rotor.rotation.z -= delta * 8 })
         }
         assembly.effects.leds.forEach((led, index) => {
-          const { material, halo, light, diffuser, slot, ring } = led
+          const { material, halo, light, diffuser, slot, ring, offColor = diffuserOffColor, emission } = led
           if (!assembly.nodes.get(slot).visible) return
           const style = options.rgb[slot] || options.rgb.all
           const powered = options.power && style.mode !== 'off' && style.brightness > 0
@@ -324,10 +324,10 @@ function ShowroomScene({ parts, monitor, monitorPrompt, settings, command, onPic
           if (diffuser) {
             material.color.copy(intensity > 0 ? fanLitColor : fanOffColor).lerp(ledColor, Math.min(.80, intensity * .95))
           } else {
-            material.color.copy(diffuserOffColor).lerp(ledColor, Math.min(.72, intensity * .62))
+            material.color.copy(offColor).lerp(ledColor, Math.min(.72, intensity * .62))
           }
           material.emissive.copy(ledColor)
-          material.emissiveIntensity = intensity * (diffuser ? 1.8 : 3.0)
+          material.emissiveIntensity = intensity * emission
           if (ring) {
             // Breathing only changes intensity. Its vertex colors can stay on the GPU.
             if (changed || (animate && style.mode !== 'breathing')) {

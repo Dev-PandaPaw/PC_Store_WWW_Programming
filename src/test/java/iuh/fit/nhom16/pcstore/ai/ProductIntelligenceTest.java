@@ -34,6 +34,26 @@ class ProductIntelligenceTest {
         assertNull(CriteriaParser.budget("Màn hình 4K"));
         assertNull(CriteriaParser.budget("Intel i5-12400F RTX 5060"));
     }
+    @Test void curvedMonitorConstraintSurvivesAiAndDoesNotMatchVideoPorts() {
+        var curved = new StoreProduct("curved",null,"curved","Màn hình cong Samsung 34 inch 1000R",
+                "monitor","Samsung","",7990000,7990000,List.of(),12,"",List.of(),true);
+        var factual = new StoreProduct("factual",null,"factual","MSI MAG 32CQ6F",
+                "monitor","MSI","",5990000,5990000,List.of(),12,"",
+                List.of(new StoreProduct.TechnicalSpec("Bán kính cong (mm)","1500",true)),true);
+        var flat = new StoreProduct("flat",null,"flat","Màn hình phẳng MSI 27 inch",
+                "monitor","MSI","Cổng hình ảnh HDMI và DisplayPort",2990000,2990000,List.of(),12,"",
+                List.of(new StoreProduct.TechnicalSpec("Cổng hình ảnh","HDMI 2.0",true)),true);
+        var catalog = mock(StorefrontCatalog.class);
+        when(catalog.products()).thenReturn(List.of(curved,factual,flat));
+        var ai = mock(AiGateway.class);
+        when(ai.ask(anyString(),any(),any(),anyString())).thenReturn(
+                new ProductCriteria(List.of("monitor"),null,null,null,false,false,List.of()));
+        var search = new SmartSearchService(catalog,ai);
+        assertEquals(List.of(curved,factual),search.search("màn hình cong","ALL","featured",false,"client").products());
+        var local = new SmartSearchService(catalog,unavailable());
+        assertEquals(List.of(factual),local.search("màn hình cong dưới 7 triệu","ALL","featured",false,"client").products());
+        assertEquals(List.of(curved),search.search("màn hình cong 1000R","ALL","featured",false,"client").products());
+    }
     @Test void followUpReplacesBudgetAndKeepsRealInventory() throws Exception {
         var criteria = CriteriaParser.parse("Nếu tăng lên 30 triệu thì sao?",CriteriaParser.parse("PC chơi game dưới 25 triệu"));
         assertEquals(List.of("pc"),criteria.groups()); assertEquals(30000000L,criteria.maxBudget());

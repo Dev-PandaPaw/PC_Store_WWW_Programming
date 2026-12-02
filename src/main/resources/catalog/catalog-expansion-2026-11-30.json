@@ -1,0 +1,988 @@
+[
+  {
+    "slug": "samsung-odyssey-g5-34",
+    "category": "monitor",
+    "name": "Màn hình cong Samsung Odyssey G5 34 inch UltraWide 165Hz 1000R",
+    "brand": "Samsung",
+    "price": 7990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "screen_size_in": 34,
+      "panel_type": "VA",
+      "resolution": "3440 × 1440",
+      "refresh_rate_hz": 165,
+      "curvature_radius_mm": 1000,
+      "aspect_ratio": "21:9",
+      "video_ports": [
+        "HDMI",
+        "DisplayPort"
+      ],
+      "verified_fields": [
+        "screen_size_in",
+        "panel_type",
+        "resolution",
+        "refresh_rate_hz",
+        "curvature_radius_mm",
+        "aspect_ratio",
+        "video_ports"
+      ]
+    },
+    "verifiedFields": [
+      "screen_size_in",
+      "panel_type",
+      "resolution",
+      "refresh_rate_hz",
+      "curvature_radius_mm",
+      "aspect_ratio",
+      "video_ports"
+    ],
+    "sources": [
+      {
+        "url": "https://www.samsung.com/es/monitors/gaming/odyssey-g5-34-inch-165hz-curved-ultra-wqhd-lc34g55twwrxen/",
+        "name": "Samsung",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "screen_size_in",
+          "panel_type",
+          "resolution",
+          "refresh_rate_hz",
+          "curvature_radius_mm",
+          "aspect_ratio",
+          "video_ports"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "165 Hz qua DisplayPort; độ cong 1000R tương ứng bán kính 1.000 mm.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/samsung-odyssey-g5-34.webp",
+    "imageSource": "https://images.samsung.com/is/image/samsung/p6pim/es/lc34g55twwrxen/gallery/es-odyssey-g5-34g5-lc34g55twwrxen-458865698?$1164_776_PNG$",
+    "imageSizeBytes": 67322,
+    "imageSha256": "524ca4bf7b7b4877f85b7ad7458b1aedb0eb9d2ec92d00099e1a77596a338f67"
+  },
+  {
+    "slug": "gigabyte-g34wqc-a",
+    "category": "monitor",
+    "name": "Màn hình cong GIGABYTE G34WQC A 34 inch UltraWide 144Hz 1500R",
+    "brand": "GIGABYTE",
+    "price": 6990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "screen_size_in": 34,
+      "panel_type": "VA",
+      "resolution": "3440 × 1440",
+      "refresh_rate_hz": 144,
+      "curvature_radius_mm": 1500,
+      "aspect_ratio": "21:9",
+      "video_ports": [
+        "HDMI 2.0 × 2",
+        "DisplayPort 1.4 × 2"
+      ],
+      "brightness_nits": 350,
+      "vesa": "100 × 100 mm",
+      "verified_fields": [
+        "screen_size_in",
+        "panel_type",
+        "resolution",
+        "refresh_rate_hz",
+        "curvature_radius_mm",
+        "aspect_ratio",
+        "video_ports",
+        "brightness_nits",
+        "vesa"
+      ]
+    },
+    "verifiedFields": [
+      "screen_size_in",
+      "panel_type",
+      "resolution",
+      "refresh_rate_hz",
+      "curvature_radius_mm",
+      "aspect_ratio",
+      "video_ports",
+      "brightness_nits",
+      "vesa"
+    ],
+    "sources": [
+      {
+        "url": "https://www.gigabyte.com/Monitor/G34WQC-A/sp",
+        "name": "GIGABYTE",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "screen_size_in",
+          "panel_type",
+          "resolution",
+          "refresh_rate_hz",
+          "curvature_radius_mm",
+          "aspect_ratio",
+          "video_ports",
+          "brightness_nits",
+          "vesa"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/gigabyte-g34wqc-a.webp",
+    "imageSource": "https://www.vedantcomputers.com/image/cache/catalog/assets/product/gigabyte/monitor/g34wqc-a/g34wqc-a-1-1000x1000.jpg",
+    "imageSizeBytes": 24780,
+    "imageSha256": "3d57f2885e189e1fb7a7f7536e47886ec49e9f0bcf57f6a8c326142185b30ca8"
+  },
+  {
+    "slug": "msi-mag-32cq6f",
+    "category": "monitor",
+    "name": "Màn hình cong MSI MAG 32CQ6F 31.5 inch QHD 180Hz 1500R",
+    "brand": "MSI",
+    "price": 5990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "screen_size_in": 31.5,
+      "panel_type": "Rapid VA",
+      "resolution": "2560 × 1440",
+      "refresh_rate_hz": 180,
+      "curvature_radius_mm": 1500,
+      "aspect_ratio": "16:9",
+      "video_ports": [
+        "DisplayPort 1.4",
+        "HDMI 2.0b × 2"
+      ],
+      "brightness_nits": 400,
+      "vesa": "100 × 100 mm",
+      "verified_fields": [
+        "screen_size_in",
+        "panel_type",
+        "resolution",
+        "refresh_rate_hz",
+        "curvature_radius_mm",
+        "aspect_ratio",
+        "video_ports",
+        "brightness_nits",
+        "vesa"
+      ]
+    },
+    "verifiedFields": [
+      "screen_size_in",
+      "panel_type",
+      "resolution",
+      "refresh_rate_hz",
+      "curvature_radius_mm",
+      "aspect_ratio",
+      "video_ports",
+      "brightness_nits",
+      "vesa"
+    ],
+    "sources": [
+      {
+        "url": "https://www.msi.com/Monitor/MAG-32CQ6F/Specification",
+        "name": "MSI",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "screen_size_in",
+          "panel_type",
+          "resolution",
+          "refresh_rate_hz",
+          "curvature_radius_mm",
+          "aspect_ratio",
+          "video_ports",
+          "brightness_nits",
+          "vesa"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "180 Hz qua DisplayPort; HDMI tối đa QHD 144 Hz.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/msi-mag-32cq6f.webp",
+    "imageSource": "https://rbtechngames.com/wp-content/uploads/2024/07/rbtech_msi_mag_32cq6f_1.png",
+    "imageSizeBytes": 35052,
+    "imageSha256": "2f1905c23f07e6a63a5fc9e4b16676f5d3a289c895021764fc72ee57d13a9af1"
+  },
+  {
+    "slug": "aoc-c27g2ze",
+    "category": "monitor",
+    "name": "Màn hình cong AOC C27G2ZE/BK 27 inch Full HD 240Hz 1500R",
+    "brand": "AOC",
+    "price": 4490000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "screen_size_in": 27,
+      "panel_type": "VA",
+      "resolution": "1920 × 1080",
+      "refresh_rate_hz": 240,
+      "curvature_radius_mm": 1500,
+      "aspect_ratio": "16:9",
+      "brightness_nits": 300,
+      "verified_fields": [
+        "screen_size_in",
+        "panel_type",
+        "resolution",
+        "refresh_rate_hz",
+        "curvature_radius_mm",
+        "aspect_ratio",
+        "brightness_nits"
+      ]
+    },
+    "verifiedFields": [
+      "screen_size_in",
+      "panel_type",
+      "resolution",
+      "refresh_rate_hz",
+      "curvature_radius_mm",
+      "aspect_ratio",
+      "brightness_nits"
+    ],
+    "sources": [
+      {
+        "url": "https://www.aoc.com/is/gaming/monitors/c27g2ze_bk",
+        "name": "AOC",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "screen_size_in",
+          "panel_type",
+          "resolution",
+          "refresh_rate_hz",
+          "curvature_radius_mm",
+          "aspect_ratio",
+          "brightness_nits"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/aoc-c27g2ze.webp",
+    "imageSource": "https://cdn.sanity.io/images/hf5b3axp/production/aa2bc3885bc19b8516675421d8c3cf846296270c-3840x3840.png?w=800&fit=max&auto=format",
+    "imageSizeBytes": 64956,
+    "imageSha256": "2ed56ecb2ac6e85737147dedc707e424b25894fe87405eb15a2829755bfe4476"
+  },
+  {
+    "slug": "amd-ryzen-9-9950x",
+    "category": "cpu",
+    "name": "CPU AMD Ryzen 9 9950X 16 nhân 32 luồng AM5",
+    "brand": "AMD",
+    "price": 14990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "socket": "AM5",
+      "family": "Ryzen 9000",
+      "supported_memory_types": [
+        "DDR5"
+      ],
+      "cores": 16,
+      "threads": 32,
+      "tdp_w": 170,
+      "verified_fields": [
+        "socket",
+        "family",
+        "supported_memory_types",
+        "cores",
+        "threads",
+        "tdp_w"
+      ]
+    },
+    "verifiedFields": [
+      "socket",
+      "family",
+      "supported_memory_types",
+      "cores",
+      "threads",
+      "tdp_w"
+    ],
+    "sources": [
+      {
+        "url": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-9-9950x.html",
+        "name": "AMD",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "socket",
+          "family",
+          "supported_memory_types",
+          "cores",
+          "threads",
+          "tdp_w"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/amd-ryzen-9-9950x.webp",
+    "imageSource": "https://www.amd.com/content/dam/amd/en/images/products/processors/ryzen/2613900-ryzen-9-9950x.jpg",
+    "imageSizeBytes": 20754,
+    "imageSha256": "0c1249828fc7874a0f72c16b72433dea4c1fefa407c44663a24b9e00d9f7c06a"
+  },
+  {
+    "slug": "intel-core-ultra-7-265k",
+    "category": "cpu",
+    "name": "CPU Intel Core Ultra 7 265K 20 nhân 20 luồng LGA1851",
+    "brand": "Intel",
+    "price": 8990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "socket": "LGA1851",
+      "family": "Core Ultra 200S",
+      "supported_memory_types": [
+        "DDR5"
+      ],
+      "cores": 20,
+      "threads": 20,
+      "tdp_w": 125,
+      "verified_fields": [
+        "socket",
+        "family",
+        "supported_memory_types",
+        "cores",
+        "threads",
+        "tdp_w"
+      ]
+    },
+    "verifiedFields": [
+      "socket",
+      "family",
+      "supported_memory_types",
+      "cores",
+      "threads",
+      "tdp_w"
+    ],
+    "sources": [
+      {
+        "url": "https://www.intel.com/content/www/us/en/products/sku/241063/intel-core-ultra-7-processor-265k-30m-cache-up-to-5-50-ghz/specifications.html",
+        "name": "Intel",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "socket",
+          "family",
+          "supported_memory_types",
+          "cores",
+          "threads",
+          "tdp_w"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Cần mainboard LGA1851; không tương thích mainboard LGA1700.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/intel-core-ultra-7-265k.webp",
+    "imageSource": "https://songphuong.vn/Content/uploads/2024/10/CPU-Intel-Core-Ultra-7-265K-1.jpg",
+    "imageSizeBytes": 37220,
+    "imageSha256": "40a2920ff48b699943524e984b41445e9289b72ae4442ecba6536e221f1b5051"
+  },
+  {
+    "slug": "msi-pro-z890-p-wifi",
+    "category": "mainboard",
+    "name": "Mainboard MSI PRO Z890-P WIFI DDR5 LGA1851",
+    "brand": "MSI",
+    "price": 6490000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "socket": "LGA1851",
+      "supported_cpu_families": [
+        "Core Ultra 200S"
+      ],
+      "chipset": "Intel Z890",
+      "form_factor": "ATX",
+      "memory_type": "DDR5",
+      "memory_form_factor": "UDIMM",
+      "dimm_slots": 4,
+      "max_memory_gb": 256,
+      "eps_8pin_count": 2,
+      "atx_24pin_count": 1,
+      "m2_slots": 4,
+      "m2_form_factors": [
+        "2242",
+        "2260",
+        "2280",
+        "22110"
+      ],
+      "storage_interfaces": [
+        "NVME",
+        "SATA"
+      ],
+      "verified_fields": [
+        "socket",
+        "supported_cpu_families",
+        "chipset",
+        "form_factor",
+        "memory_type",
+        "memory_form_factor",
+        "dimm_slots",
+        "max_memory_gb",
+        "eps_8pin_count",
+        "atx_24pin_count",
+        "m2_slots",
+        "m2_form_factors",
+        "storage_interfaces"
+      ]
+    },
+    "verifiedFields": [
+      "socket",
+      "supported_cpu_families",
+      "chipset",
+      "form_factor",
+      "memory_type",
+      "memory_form_factor",
+      "dimm_slots",
+      "max_memory_gb",
+      "eps_8pin_count",
+      "atx_24pin_count",
+      "m2_slots",
+      "m2_form_factors",
+      "storage_interfaces"
+    ],
+    "sources": [
+      {
+        "url": "https://www.msi.com/Motherboard/PRO-Z890-P-WIFI/Specification",
+        "name": "MSI",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "socket",
+          "supported_cpu_families",
+          "chipset",
+          "form_factor",
+          "memory_type",
+          "memory_form_factor",
+          "dimm_slots",
+          "max_memory_gb",
+          "eps_8pin_count",
+          "atx_24pin_count",
+          "m2_slots",
+          "m2_form_factors",
+          "storage_interfaces"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/msi-pro-z890-p-wifi.webp",
+    "imageSource": "https://sp-one.vn/Content/uploads/2024/10/86769_mainboard_msi_pro_z890_p_wifi_ddr5__5_.jpg",
+    "imageSizeBytes": 61876,
+    "imageSha256": "a227f45a075b4686c277cd8513a2b58da6bb8ddd0540d732b60201678bba0902"
+  },
+  {
+    "slug": "msi-mag-x870-tomahawk-wifi",
+    "category": "mainboard",
+    "name": "Mainboard MSI MAG X870 TOMAHAWK WIFI DDR5 AM5",
+    "brand": "MSI",
+    "price": 8490000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "socket": "AM5",
+      "supported_cpu_families": [
+        "Ryzen 7000",
+        "Ryzen 8000",
+        "Ryzen 9000"
+      ],
+      "chipset": "AMD X870",
+      "form_factor": "ATX",
+      "memory_type": "DDR5",
+      "memory_form_factor": "UDIMM",
+      "dimm_slots": 4,
+      "max_memory_gb": 256,
+      "eps_8pin_count": 2,
+      "atx_24pin_count": 1,
+      "m2_slots": 4,
+      "m2_form_factors": [
+        "2260",
+        "2280",
+        "22110"
+      ],
+      "storage_interfaces": [
+        "NVME",
+        "SATA"
+      ],
+      "verified_fields": [
+        "socket",
+        "supported_cpu_families",
+        "chipset",
+        "form_factor",
+        "memory_type",
+        "memory_form_factor",
+        "dimm_slots",
+        "max_memory_gb",
+        "eps_8pin_count",
+        "atx_24pin_count",
+        "m2_slots",
+        "m2_form_factors",
+        "storage_interfaces"
+      ]
+    },
+    "verifiedFields": [
+      "socket",
+      "supported_cpu_families",
+      "chipset",
+      "form_factor",
+      "memory_type",
+      "memory_form_factor",
+      "dimm_slots",
+      "max_memory_gb",
+      "eps_8pin_count",
+      "atx_24pin_count",
+      "m2_slots",
+      "m2_form_factors",
+      "storage_interfaces"
+    ],
+    "sources": [
+      {
+        "url": "https://www.msi.com/Motherboard/MAG-X870-TOMAHAWK-WIFI/Specification",
+        "name": "MSI",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "socket",
+          "supported_cpu_families",
+          "chipset",
+          "form_factor",
+          "memory_type",
+          "memory_form_factor",
+          "dimm_slots",
+          "max_memory_gb",
+          "eps_8pin_count",
+          "atx_24pin_count",
+          "m2_slots",
+          "m2_form_factors",
+          "storage_interfaces"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Một số khe PCIe/M.2 chia sẻ băng thông; đối chiếu hướng dẫn mainboard.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/msi-mag-x870-tomahawk-wifi.webp",
+    "imageSource": "https://thumb.pccomponentes.com/w-530-530/articles/1085/10853260/1960-msi-mag-x870-tomahawk-wifi-review.jpg",
+    "imageSizeBytes": 34608,
+    "imageSha256": "4c0457a6cff5120a47fb430461dc218b6fa3d62643c80cea2b9e16fe7fcd740b"
+  },
+  {
+    "slug": "gskill-trident-z5-neo-rgb-64gb-ddr5-6000",
+    "category": "ram",
+    "name": "RAM G.SKILL Trident Z5 Neo RGB 64GB (2 × 32GB) DDR5-6000 CL30",
+    "brand": "G.SKILL",
+    "price": 5990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "memory_type": "DDR5",
+      "capacity_gb": 64,
+      "module_count": 2,
+      "form_factor": "UDIMM",
+      "speed_mts": 6000,
+      "cas_latency": 30,
+      "voltage_v": 1.4,
+      "part_number": "F5-6000J3040G32GX2-TZ5NR",
+      "memory_profile": "AMD EXPO / Intel XMP 3.0",
+      "verified_fields": [
+        "memory_type",
+        "capacity_gb",
+        "module_count",
+        "form_factor",
+        "speed_mts",
+        "cas_latency",
+        "voltage_v",
+        "part_number",
+        "memory_profile"
+      ]
+    },
+    "verifiedFields": [
+      "memory_type",
+      "capacity_gb",
+      "module_count",
+      "form_factor",
+      "speed_mts",
+      "cas_latency",
+      "voltage_v",
+      "part_number",
+      "memory_profile"
+    ],
+    "sources": [
+      {
+        "url": "https://www.gskill.com/specification/165/390/1665020865/F5-6000J3040G32GX2-TZ5NR-Specification",
+        "name": "G.SKILL",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "memory_type",
+          "capacity_gb",
+          "module_count",
+          "form_factor",
+          "speed_mts",
+          "cas_latency",
+          "voltage_v",
+          "part_number",
+          "memory_profile"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "6000 MT/s là tốc độ profile ép xung; cần bật profile và đối chiếu QVL/BIOS.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/gskill-trident-z5-neo-rgb-64gb-ddr5-6000.webp",
+    "imageSource": "https://www.gskill.com/_upload/images/166502086516.jpg",
+    "imageSizeBytes": 28188,
+    "imageSha256": "15fbb0a9d60386311fdf5974c9e7758c55aa3cf0091e5d30c9bde76d11f630bf"
+  },
+  {
+    "slug": "samsung-990-pro-4tb",
+    "category": "storage",
+    "name": "SSD Samsung 990 PRO 4TB M.2 NVMe PCIe 4.0",
+    "brand": "Samsung",
+    "price": 8990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "capacity_gb": 4000,
+      "interface": "NVME",
+      "m2_form_factor": "2280",
+      "pcie_generation": 4,
+      "part_number": "MZ-V9P4T0BW",
+      "verified_fields": [
+        "capacity_gb",
+        "interface",
+        "m2_form_factor",
+        "pcie_generation",
+        "part_number"
+      ]
+    },
+    "verifiedFields": [
+      "capacity_gb",
+      "interface",
+      "m2_form_factor",
+      "pcie_generation",
+      "part_number"
+    ],
+    "sources": [
+      {
+        "url": "https://www.samsung.com/uk/memory-storage/nvme-ssd/990-pro-4tb-nvme-pcie-gen-4-mz-v9p4t0bw/",
+        "name": "Samsung",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "capacity_gb",
+          "interface",
+          "m2_form_factor",
+          "pcie_generation",
+          "part_number"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/samsung-990-pro-4tb.webp",
+    "imageSource": "https://images.samsung.com/is/image/samsung/p6pim/uk/mz-v9p4t0bw/gallery/uk-990pro-nvme-m2-ssd-440569-mz-v9p4t0bw-538085898?$1164_776_PNG$",
+    "imageSizeBytes": 37562,
+    "imageSha256": "023802da708534fb7caaf9d4bf3bebffb224edfbb19105c00da8adb833c4a815"
+  },
+  {
+    "slug": "crucial-t500-2tb",
+    "category": "storage",
+    "name": "SSD Crucial T500 2TB M.2 NVMe PCIe 4.0",
+    "brand": "Crucial",
+    "price": 3990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "capacity_gb": 2000,
+      "interface": "NVME",
+      "m2_form_factor": "2280",
+      "pcie_generation": 4,
+      "part_number": "CT2000T500SSD8",
+      "verified_fields": [
+        "capacity_gb",
+        "interface",
+        "m2_form_factor",
+        "pcie_generation",
+        "part_number"
+      ]
+    },
+    "verifiedFields": [
+      "capacity_gb",
+      "interface",
+      "m2_form_factor",
+      "pcie_generation",
+      "part_number"
+    ],
+    "sources": [
+      {
+        "url": "https://www.crucial.com/content/dam/crucial/ssd-products/t500/flyers/b2c/crucial-T500-b2c-product-flyer-en_combination.pdf",
+        "name": "Crucial",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "capacity_gb",
+          "interface",
+          "m2_form_factor",
+          "pcie_generation",
+          "part_number"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/crucial-t500-2tb.webp",
+    "imageSource": "https://cdn.dsmcdn.com/ty1033/product/media/images/prod/SPM/PIM/20231105/13/73b8eaf0-5935-3aff-9806-18e6959264d4/1_org_zoom.jpg",
+    "imageSizeBytes": 12840,
+    "imageSha256": "0bb894d42af27379d82ce6d3edf20a1356db6ca5ecda73da4e1331de1c2979d1"
+  },
+  {
+    "slug": "corsair-rm850x-2024",
+    "category": "psu",
+    "name": "Nguồn Corsair RM850x (2024) 850W ATX 3.1 Fully Modular",
+    "brand": "Corsair",
+    "price": 3990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "form_factor": "ATX",
+      "length_mm": 160,
+      "wattage_w": 850,
+      "atx_24pin_count": 1,
+      "eps_8pin_count": 2,
+      "pcie_8pin_count": 3,
+      "pcie_16pin_count": 1,
+      "modularity": "Fully Modular",
+      "efficiency_rating": "Cybenetics Gold",
+      "verified_fields": [
+        "form_factor",
+        "length_mm",
+        "wattage_w",
+        "atx_24pin_count",
+        "eps_8pin_count",
+        "pcie_8pin_count",
+        "pcie_16pin_count",
+        "modularity",
+        "efficiency_rating"
+      ]
+    },
+    "verifiedFields": [
+      "form_factor",
+      "length_mm",
+      "wattage_w",
+      "atx_24pin_count",
+      "eps_8pin_count",
+      "pcie_8pin_count",
+      "pcie_16pin_count",
+      "modularity",
+      "efficiency_rating"
+    ],
+    "sources": [
+      {
+        "url": "https://www.corsair.com/us/en/p/psu/cp-9020270-na/rmx-series-rm850x-fully-modular-power-supply-cp-9020270-na",
+        "name": "Corsair",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "form_factor",
+          "length_mm",
+          "wattage_w",
+          "atx_24pin_count",
+          "eps_8pin_count",
+          "pcie_8pin_count",
+          "pcie_16pin_count",
+          "modularity",
+          "efficiency_rating"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/corsair-rm850x-2024.webp",
+    "imageSource": "https://assets.corsair.com/image/upload/c_pad,q_85,h_800,w_800,f_auto/products/Power-Supply-Units/base-rmx-2024-config/gallery/black/850/RM850x_2024_01.webp",
+    "imageSizeBytes": 65824,
+    "imageSha256": "9588604478c59e6190b30f8d832ac9934fb125a169f118c3b5ee4565580332a8"
+  },
+  {
+    "slug": "corsair-h150i-elite-capellix-xt-white",
+    "category": "cooling",
+    "name": "Tản nhiệt AIO Corsair iCUE H150i ELITE CAPELLIX XT White 360mm",
+    "brand": "Corsair",
+    "price": 5990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "color": "White",
+      "cooler_type": "AIO",
+      "radiator_size_mm": 360,
+      "length_mm": 397,
+      "width_mm": 120,
+      "thickness_mm": 27,
+      "fan_size_mm": 120,
+      "fan_count": 3,
+      "supported_sockets": [
+        "AM4",
+        "AM5",
+        "LGA1700",
+        "LGA1851",
+        "LGA1200"
+      ],
+      "verified_fields": [
+        "color",
+        "cooler_type",
+        "radiator_size_mm",
+        "length_mm",
+        "width_mm",
+        "thickness_mm",
+        "fan_size_mm",
+        "fan_count",
+        "supported_sockets"
+      ]
+    },
+    "verifiedFields": [
+      "color",
+      "cooler_type",
+      "radiator_size_mm",
+      "length_mm",
+      "width_mm",
+      "thickness_mm",
+      "fan_size_mm",
+      "fan_count",
+      "supported_sockets"
+    ],
+    "sources": [
+      {
+        "url": "https://www.corsair.com/us/en/p/cpu-coolers/cw-9060073-ww/icue-h150i-elite-capellix-xt-liquid-cpu-cooler-white",
+        "name": "Corsair",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "color",
+          "cooler_type",
+          "radiator_size_mm",
+          "length_mm",
+          "width_mm",
+          "thickness_mm",
+          "fan_size_mm",
+          "fan_count",
+          "supported_sockets"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Kiểm tra khoảng trống radiator, quạt và RAM khi lắp thực tế.",
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/corsair-h150i-elite-capellix-xt-white.webp",
+    "imageSource": "https://assets.corsair.com/image/upload/c_pad,q_85,h_800,w_800,f_auto/products/Custom-Cooling/CW-9060073-WW/-base-elite-capellix-xt-cooler-wht-config-Gallery-H150i-ELITE-CAPELLIX-XT-WHITE-01.webp",
+    "imageSizeBytes": 30756,
+    "imageSha256": "0fe6a8ce234838881c6c37984a3f2d29675ff974745b6c5095defa729808fe01"
+  },
+  {
+    "slug": "asus-prime-rtx-5080-oc-16gb",
+    "category": "vga",
+    "name": "Card đồ họa ASUS Prime GeForce RTX 5080 OC 16GB GDDR7",
+    "brand": "ASUS",
+    "price": 32990000,
+    "stock": 12,
+    "new": true,
+    "expose": true,
+    "facts": {
+      "gpu_model": "GeForce RTX 5080",
+      "vram_gb": 16,
+      "length_mm": 304,
+      "width_mm": 126,
+      "thickness_mm": 50,
+      "fan_count": 3,
+      "recommended_psu_w": 850,
+      "pcie_8pin_count": 0,
+      "pcie_16pin_count": 1,
+      "verified_fields": [
+        "gpu_model",
+        "vram_gb",
+        "length_mm",
+        "width_mm",
+        "thickness_mm",
+        "fan_count",
+        "recommended_psu_w",
+        "pcie_8pin_count",
+        "pcie_16pin_count"
+      ]
+    },
+    "verifiedFields": [
+      "gpu_model",
+      "vram_gb",
+      "length_mm",
+      "width_mm",
+      "thickness_mm",
+      "fan_count",
+      "recommended_psu_w",
+      "pcie_8pin_count",
+      "pcie_16pin_count"
+    ],
+    "sources": [
+      {
+        "url": "https://www.asus.com/motherboards-components/graphics-cards/prime/prime-rtx5080-o16g/techspec/",
+        "name": "ASUS",
+        "checkedAt": "2026-11-30",
+        "fields": [
+          "gpu_model",
+          "vram_gb",
+          "length_mm",
+          "width_mm",
+          "thickness_mm",
+          "fan_count",
+          "recommended_psu_w",
+          "pcie_8pin_count",
+          "pcie_16pin_count"
+        ],
+        "kind": "manufacturer"
+      }
+    ],
+    "notes": [
+      "Giá và tồn kho mẫu để thử chọn cấu hình; cần xác nhận giá bán và hàng thực tế."
+    ],
+    "status": "verified",
+    "image": "products/asus-prime-rtx-5080-oc-16gb.webp",
+    "imageSource": "https://dlcdnwebimgs.asus.com/gain/787c3619-4bb3-4659-a823-1698effa010d/w800",
+    "imageSizeBytes": 28564,
+    "imageSha256": "978102eed7b252a6d95cc00dda4436a9064dfc0cb885417bf3b87f333b548ed5"
+  }
+]

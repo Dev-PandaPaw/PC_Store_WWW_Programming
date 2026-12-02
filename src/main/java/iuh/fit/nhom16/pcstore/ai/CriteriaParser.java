@@ -19,7 +19,7 @@ public final class CriteriaParser {
         ALIASES.put("cooling", "tan nhiet|quat cpu|\\baio\\b");
         ALIASES.put("case", "vo case|vo may|thung may|\\bcase\\b");
         ALIASES.put("psu", "\\bpsu\\b|\\bnguon\\b");
-        ALIASES.put("monitor", "man hinh|\\bmonitor\\b");
+        ALIASES.put("monitor", "man hinh|man cong|\\b(?:monitor|curved|ultrawide)\\b");
         ALIASES.put("keyboard", "ban phim|\\bkeyboard\\b");
         ALIASES.put("mouse", "\\bchuot\\b|\\bmouse\\b");
     }
@@ -97,12 +97,14 @@ public final class CriteriaParser {
         boolean cheapest = cheaper && (has(text,"re nhat|gia thap nhat") || min == null && max == null
                 || budget == null && previous.cheapest());
         List<String> keywords = new ArrayList<>();
-        Matcher hardware = Pattern.compile("\\b(?:rtx|gtx|rx)\\s*\\d{3,4}(?:\\s*(?:ti|super))?\\b|\\bi[3579][- ]?\\d{4,5}[a-z]*\\b|\\bddr[345]\\b").matcher(text);
+        Matcher hardware = Pattern.compile("\\b(?:rtx|gtx|rx)\\s*\\d{3,4}(?:\\s*(?:ti|super))?\\b|\\bi[3579][- ]?\\d{4,5}[a-z]*\\b|\\bddr[345]\\b|\\b\\d{3,4}r\\b").matcher(text);
         while (hardware.find()) keywords.add(hardware.group().replaceAll("\\s+", ""));
-        for (String brand : List.of("intel","amd","logitech","corsair","akko","dareu","zotac","kingston","samsung","asus","msi","deepcool","lian li","cooler master","razer","acer","viewsonic","kingmax"))
+        for (String brand : List.of("intel","amd","logitech","corsair","akko","dareu","zotac","kingston","samsung","asus","msi","deepcool","lian li","cooler master","razer","acer","viewsonic","kingmax","gigabyte","aoc","crucial","g.skill"))
             if (text.contains(brand)) keywords.add(brand.replace(" ",""));
         if (has(text,"khong day|wireless|bluetooth")) keywords.add("wireless");
         if (has(text,"mau trang")) keywords.add("white");
+        if (groups.contains("monitor") && has(text,"\\bcong\\b|\\bcurved\\b")) keywords.add("curved");
+        if (groups.contains("monitor") && has(text,"sieu rong|\\bultrawide\\b")) keywords.add("ultrawide");
         boolean newGroup = !groups.isEmpty();
         if (groups.isEmpty()) groups = new ArrayList<>(previous.groups());
         if (groups.isEmpty() && purpose != null) groups.add("pc");
