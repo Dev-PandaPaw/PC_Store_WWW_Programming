@@ -32,6 +32,7 @@ import TopProgressBar from "./components/TopProgressBar";
 const BuildShowroomPage = lazy(() => import("./pages/BuildShowroomPage"));
 const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const ChangePasswordPage = lazy(() => import("./pages/ChangePasswordPage"));
 
 export default function App() {
   const { pathname } = useLocation();
@@ -87,6 +88,16 @@ export default function App() {
               <RequireLogin>
                 <Suspense fallback={<p className="orders-page" role="status">Đang mở hồ sơ…</p>}>
                   <ProfilePage />
+                </Suspense>
+              </RequireLogin>
+            }
+          />
+          <Route
+            path="/account/change-password"
+            element={
+              <RequireLogin>
+                <Suspense fallback={<p className="orders-page" role="status">Đang mở đổi mật khẩu…</p>}>
+                  <ChangePasswordPage />
                 </Suspense>
               </RequireLogin>
             }

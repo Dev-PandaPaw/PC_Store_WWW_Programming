@@ -160,12 +160,8 @@
 }
 
 .store-account--signed-in {
-  justify-content: flex-start;
-}
-
-.store-account--signed-in > div {
-  min-width: 0;
-  flex: 1;
+  justify-content: center;
+  gap: 0.6rem;
 }
 
 .store-cart:hover,
@@ -177,45 +173,14 @@ a.store-account:hover {
 
 .store-account__name {
   display: block;
-  max-width: 135px;
+  min-width: 0;
+  max-width: 132px;
   overflow: hidden;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.store-account__links {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.store-account__links :is(a, button) {
-  color: #9ad3e0;
-  font-size: 0.7rem;
-  text-align: left;
-}
-
-.store-account__links :is(a, button):hover {
-  color: #fff;
-  text-decoration: underline;
-}
-
-.shell-spinner {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-top-color: #ffffff;
-  border-radius: 50%;
-  animation: shell-spin 0.75s linear infinite;
-  flex-shrink: 0;
-}
-
-@keyframes shell-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .store-header__bottom {
@@ -431,16 +396,16 @@ a.store-account:hover {
     padding: 0;
   }
 
-  a.store-account > span {
+  a.store-account:not(.store-account--signed-in) > span {
     display: none;
   }
 
   .store-account--signed-in {
-    width: 100px;
-    min-width: 100px;
-    max-width: 100px;
+    width: 108px;
+    min-width: 108px;
+    max-width: 108px;
     gap: 0.35rem;
-    padding-inline: 0.4rem;
+    padding-inline: 0.5rem;
   }
 
   .store-account--signed-in > .store-icon {
@@ -448,8 +413,8 @@ a.store-account:hover {
   }
 
   .store-account__name {
-    max-width: 85px;
-    font-size: 0.65rem;
+    max-width: 92px;
+    font-size: 0.72rem;
   }
 
   .store-search {

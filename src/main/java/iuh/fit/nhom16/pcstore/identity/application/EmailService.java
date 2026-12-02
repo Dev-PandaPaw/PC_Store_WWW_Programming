@@ -62,6 +62,12 @@ public class EmailService {
         dispatchOtpEmail(toEmail, subject, intro, otpCode, 5);
     }
 
+    public void sendPasswordChangeOtpEmail(String toEmail, String otpCode) {
+        String subject = "[PixelCore PC Store] Mã xác thực OTP đổi mật khẩu";
+        String intro = "Chào bạn, vui lòng nhập mã OTP bên dưới để xác nhận đổi mật khẩu cho tài khoản PixelCore PC Store của bạn.";
+        dispatchOtpEmail(toEmail, subject, intro, otpCode, 5);
+    }
+
     private void dispatchOtpEmail(String toEmail, String subject, String intro, String otpCode, int validMinutes) {
         boolean isLocalDemo = environment == null || environment.acceptsProfiles(Profiles.of("local", "default", "test", "order-fixtures"));
         boolean smtpConfigured = mailSender != null

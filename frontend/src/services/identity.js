@@ -77,9 +77,15 @@ export async function deleteAddress(addressId) {
   await http.delete(`/account/addresses/${addressId}`)
 }
 
-export async function changeAccountPassword({ currentPassword, newPassword }) {
+export async function requestChangePasswordOtp({ currentPassword, newPassword }) {
   await ensureCsrfToken()
-  const { data } = await http.post('/account/change-password', { currentPassword, newPassword })
+  const { data } = await http.post('/account/change-password/send-otp', { currentPassword, newPassword })
+  return data
+}
+
+export async function changeAccountPassword({ currentPassword, newPassword, otpCode }) {
+  await ensureCsrfToken()
+  const { data } = await http.post('/account/change-password', { currentPassword, newPassword, otpCode })
   return data
 }
 

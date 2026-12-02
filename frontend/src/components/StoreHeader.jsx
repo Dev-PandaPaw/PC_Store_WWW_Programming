@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useCart } from '../contexts/cartContextStore'
 import { useAuth } from '../contexts/authContextStore'
-import { ADMIN_HOME, hasAdminRole } from '../utils/authorization'
 import { CATEGORIES, CATEGORY_GROUPS } from '../data/storeData'
 import { ChevronDown, X } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
@@ -119,8 +118,7 @@ export default function StoreHeader({ cartLinkRef }) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const { totalCount, ready: cartReady } = useCart()
-  const { user, loading, logout } = useAuth()
-  const [loggingOut, setLoggingOut] = useState(false)
+  const { user } = useAuth()
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const categoryPanel = useRef(null)
   const categoryTrigger = useRef(null)
@@ -149,15 +147,6 @@ export default function StoreHeader({ cartLinkRef }) {
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [categoriesOpen])
-
-  const handleLogout = async () => {
-    setLoggingOut(true)
-    try {
-      await logout()
-    } finally {
-      setLoggingOut(false)
-    }
-  }
 
   const handleSearch = (event) => {
     event.preventDefault()
@@ -205,33 +194,17 @@ export default function StoreHeader({ cartLinkRef }) {
               )}
             </Link>
             {user ? (
-              <div className="store-account store-account--signed-in">
-                {loggingOut ? (
-                  <span className="shell-spinner" aria-hidden="true" />
-                ) : (
-                  <HeaderIcon name="user" />
-                )}
-                <div>
-                  <Link
-                    to="/account/profile"
-                    className="store-account__name"
-                    style={{ color: 'inherit', textDecoration: 'none' }}
-                    title="Hồ sơ tài khoản"
-                  >
-                    {user.fullName || user.username}
-                  </Link>
-                  <div className="store-account__links">
-                    {!loading && (hasAdminRole(user) ? (
-                      <Link to={ADMIN_HOME}>Quản trị</Link>
-                    ) : (
-                      <Link to="/account/profile">Hồ sơ</Link>
-                    ))}
-                    <button type="button" onClick={handleLogout} disabled={loggingOut}>
-                      {loggingOut ? 'Đang thoát...' : 'Đăng xuất'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Link
+                to="/account/profile"
+                className="store-account store-account--signed-in"
+                aria-label={`Hồ sơ tài khoản ${user.fullName || user.username}`}
+                title="Hồ sơ tài khoản"
+              >
+                <HeaderIcon name="user" />
+                <span className="store-account__name">
+                  {user.fullName || user.username}
+                </span>
+              </Link>
             ) : (
               <Link
                 to="/login"

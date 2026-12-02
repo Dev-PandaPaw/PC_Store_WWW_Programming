@@ -55,6 +55,9 @@ class EmailServiceTest {
         service.sendRegistrationOtpEmail("newuser@example.com", "999888");
         assertEquals("[PixelCore PC Store] Mã OTP xác thực đăng ký tài khoản", sentSubject.get());
 
+        service.sendPasswordChangeOtpEmail("customer@example.com", "112233");
+        assertEquals("[PixelCore PC Store] Mã xác thực OTP đổi mật khẩu", sentSubject.get());
+
         JavaMailSenderImpl failingSender = new JavaMailSenderImpl() {
             @Override
             public void send(MimeMessage mimeMessage) {

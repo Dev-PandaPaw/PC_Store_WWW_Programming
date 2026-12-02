@@ -5,7 +5,8 @@ import { useCart } from '../contexts/cartContextStore'
 import { loginDestination } from '../utils/checkout'
 
 export default function LoginPage() {
-  const [username, setUsername] = useState('')
+  const location = useLocation()
+  const [username, setUsername] = useState(() => location.state?.prefillEmail || '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -13,10 +14,10 @@ export default function LoginPage() {
   const { user, loading } = useAuth()
   const { login } = useCart()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const requestedPage = location.state?.from
   const checkoutSelection = location.state?.checkoutSelection
+  const statusNotice = location.state?.notice || ''
 
   React.useEffect(() => {
     if (user && !loading) {
@@ -62,6 +63,24 @@ export default function LoginPage() {
         >
           Đăng Nhập
         </h1>
+
+        {statusNotice && !error && (
+          <div
+            role="status"
+            style={{
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              color: '#166534',
+              padding: '0.68rem 0.85rem',
+              borderRadius: 'var(--pc-radius-sm, 6px)',
+              marginBottom: '1.25rem',
+              fontSize: '0.85rem',
+              lineHeight: 1.45,
+            }}
+          >
+            {statusNotice}
+          </div>
+        )}
 
         {error && (
           <div

@@ -6,6 +6,7 @@ import iuh.fit.nhom16.pcstore.identity.infrastructure.UserRepository;
 import iuh.fit.nhom16.pcstore.identity.infrastructure.VerificationChallengeRepository;
 import iuh.fit.nhom16.pcstore.identity.model.AuthenticatedAccount;
 import iuh.fit.nhom16.pcstore.identity.web.dto.ChangePasswordRequest;
+import iuh.fit.nhom16.pcstore.identity.web.dto.ChangePasswordSendOtpRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterSendOtpRequest;
 import iuh.fit.nhom16.pcstore.identity.web.dto.RegisterWithOtpRequest;
@@ -40,6 +41,7 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
+    private static final String PURPOSE_PASSWORD_CHANGE = "PASSWORD_CHANGE";
     private static final String PURPOSE_REGISTER_EMAIL_VERIFY = "REGISTER_EMAIL_VERIFY";
     private static final String PURPOSE_EMAIL_VERIFY = "EMAIL_VERIFY";
     private static final String PURPOSE_PHONE_VERIFY = "PHONE_VERIFY";
@@ -221,25 +223,52 @@ public class AuthService {
     }
 
     @Transactional
+    public void sendChangePasswordOtp(UUID userId, ChangePasswordSendOtpRequest req) {
+        User user = requireActiveUser(userId);
+        validateChangePasswordInputs(user, req.currentPassword(), req.newPassword());
+
+        String target = user.getEmail().trim().toLowerCase();
+        String otpCode = createOtpChallenge(
+                user.getId(),
+                PURPOSE_PASSWORD_CHANGE,
+                target,
+                5,
+                "Vui lòng đợi 60 giây trước khi gửi lại mã OTP."
+        );
+        emailService.sendPasswordChangeOtpEmail(target, otpCode);
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public User changePassword(UUID userId, ChangePasswordRequest req) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại."));
+        User user = requireActiveUser(userId);
+        validateChangePasswordInputs(user, req.currentPassword(), req.newPassword());
 
-        if (!user.isActive()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa.");
-        }
+        String target = user.getEmail().trim().toLowerCase();
+        VerificationChallenge challenge = challengeRepository
+                .findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(target, PURPOSE_PASSWORD_CHANGE)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Mã xác thực OTP không tồn tại hoặc đã hết hạn. Vui lòng yêu cầu mã mới."
+                ));
 
-        if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác.");
-        }
-
-        if (passwordEncoder.matches(req.newPassword(), user.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại.");
-        }
+        validateAndConsumeChallenge(challenge, req.otpCode());
 
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         user.incrementSessionVersion();
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+
+        log.info("Đổi mật khẩu thành công qua OTP cho tài khoản: {}", target);
+        return saved;
+    }
+
+    private void validateChangePasswordInputs(User user, String currentPassword, String newPassword) {
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác.");
+        }
+
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
     }
 
     @Transactional

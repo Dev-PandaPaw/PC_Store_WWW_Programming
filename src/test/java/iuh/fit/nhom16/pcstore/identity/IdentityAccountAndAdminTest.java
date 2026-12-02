@@ -74,8 +74,8 @@ class IdentityAccountAndAdminTest {
     }
 
     @Test
-    @DisplayName("Đổi mật khẩu xoay sessionVersion mới cho phiên hiện tại và vô hiệu hóa phiên cũ")
-    void changePasswordRotatesCurrentSessionAndInvalidatesStaleSession() {
+    @DisplayName("Đổi mật khẩu gửi OTP xác nhận qua email, kết thúc cả phiên hiện tại và mọi phiên cũ")
+    void changePasswordRequiresOtpAndEndsAllSessions() {
         UUID userId = UUID.randomUUID();
         User dbUser = new User("canh@pcstore.vn", passwordEncoder.encode("oldPass123"), "Võ Văn Cảnh", "0912345678");
         dbUser.setId(userId);
@@ -83,18 +83,9 @@ class IdentityAccountAndAdminTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(dbUser));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        // Phiên B (trình duyệt khác) đang giữ sessionVersion = 1
-        var staleAuth = UsernamePasswordAuthenticationToken.authenticated(
-                new AuthenticatedAccount(userId, dbUser.getEmail(), 1L),
-                null,
-                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
-        );
-
-        // Phiên A thực hiện đổi mật khẩu
-        MockHttpSession sessionA = new MockHttpSession();
-        MockHttpServletRequest requestA = new MockHttpServletRequest();
-        requestA.setSession(sessionA);
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("canh@pcstore.vn"), eq("PASSWORD_CHANGE")
+        )).thenReturn(Optional.empty());
 
         var currentAuth = UsernamePasswordAuthenticationToken.authenticated(
                 new AuthenticatedAccount(userId, dbUser.getEmail(), 1L),
@@ -102,8 +93,63 @@ class IdentityAccountAndAdminTest {
                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
         );
 
+        // 1. Sai mật khẩu hiện tại -> 400 Bad Request, không gửi OTP
+        ResponseStatusException wrongCurrentEx = assertThrows(
+                ResponseStatusException.class,
+                () -> accountController.sendChangePasswordOtp(
+                        new ChangePasswordSendOtpRequest("wrongPass", "newPass456"),
+                        currentAuth
+                )
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, wrongCurrentEx.getStatusCode());
+        verify(emailService, never()).sendPasswordChangeOtpEmail(anyString(), anyString());
+
+        // 2. Gửi OTP đổi mật khẩu hợp lệ -> lưu challenge và gửi mail
+        ArgumentCaptor<VerificationChallenge> challengeCaptor = ArgumentCaptor.forClass(VerificationChallenge.class);
+        ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
+
+        var sendOtpRes = accountController.sendChangePasswordOtp(
+                new ChangePasswordSendOtpRequest("oldPass123", "newPass456"),
+                currentAuth
+        );
+        assertEquals(HttpStatus.OK, sendOtpRes.getStatusCode());
+        verify(challengeRepository).save(challengeCaptor.capture());
+        verify(emailService).sendPasswordChangeOtpEmail(eq("canh@pcstore.vn"), otpCaptor.capture());
+
+        VerificationChallenge savedChallenge = challengeCaptor.getValue();
+        String sentOtp = otpCaptor.getValue();
+        assertEquals(6, sentOtp.length());
+
+        when(challengeRepository.findFirstByTargetIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(
+                eq("canh@pcstore.vn"), eq("PASSWORD_CHANGE")
+        )).thenReturn(Optional.of(savedChallenge));
+
+        // 3. Nhập sai OTP -> 400 Bad Request, chưa đổi mật khẩu
+        MockHttpSession sessionA = new MockHttpSession();
+        MockHttpServletRequest requestA = new MockHttpServletRequest();
+        requestA.setSession(sessionA);
+        SecurityContext ctxA = SecurityContextHolder.createEmptyContext();
+        ctxA.setAuthentication(currentAuth);
+        SecurityContextHolder.setContext(ctxA);
+        sessionA.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, ctxA);
+
+        String wrongOtp = "000000".equals(sentOtp) ? "111111" : "000000";
+        ResponseStatusException wrongOtpEx = assertThrows(
+                ResponseStatusException.class,
+                () -> accountController.changePassword(
+                        new ChangePasswordRequest("oldPass123", "newPass456", wrongOtp),
+                        currentAuth,
+                        requestA
+                )
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, wrongOtpEx.getStatusCode());
+        assertEquals((short) 1, savedChallenge.getAttempts());
+        assertFalse(sessionA.isInvalid());
+        assertTrue(passwordEncoder.matches("oldPass123", dbUser.getPasswordHash()));
+
+        // 4. Nhập đúng OTP -> đổi mật khẩu, tăng sessionVersion, kết thúc phiên A lẫn phiên B cũ
         var response = accountController.changePassword(
-                new ChangePasswordRequest("oldPass123", "newPass456"),
+                new ChangePasswordRequest("oldPass123", "newPass456", sentOtp),
                 currentAuth,
                 requestA
         );
@@ -111,16 +157,16 @@ class IdentityAccountAndAdminTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(2L, dbUser.getSessionVersion());
         assertTrue(passwordEncoder.matches("newPass456", dbUser.getPasswordHash()));
+        assertNotNull(savedChallenge.getConsumedAt());
+        assertTrue(sessionA.isInvalid());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
 
-        // Phiên A đã được cập nhật lên sessionVersion = 2 nên vẫn hợp lệ
-        SecurityContext updatedCtx = (SecurityContext) sessionA.getAttribute(
-                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY
+        // Phiên B (trình duyệt khác) giữ sessionVersion = 1 -> bị thu hồi với 401 Unauthorized và hủy session
+        var staleAuth = UsernamePasswordAuthenticationToken.authenticated(
+                new AuthenticatedAccount(userId, dbUser.getEmail(), 1L),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
         );
-        assertNotNull(updatedCtx);
-        User validCurrent = authService.requireAuthenticatedUser(updatedCtx.getAuthentication());
-        assertEquals(userId, validCurrent.getId());
-
-        // Phiên B vẫn giữ sessionVersion = 1 -> bị thu hồi với 401 Unauthorized và hủy session
         SecurityContext staleCtx = SecurityContextHolder.createEmptyContext();
         staleCtx.setAuthentication(staleAuth);
         SecurityContextHolder.setContext(staleCtx);

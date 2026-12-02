@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { ShieldCheck, Search, Upload, CheckCircle2, Clock } from 'lucide-react'
+import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../contexts/authContextStore'
 import { fetchAddresses } from '../services/identity'
 import {
@@ -250,22 +251,15 @@ export default function WarrantiesPage() {
   }
 
   return (
-    <main className="warranty-page">
-      <section className="warranty-hero">
-        <div>
-          <p className="warranty-hero__eyebrow">PIXELCORE AFTERSALES CARE</p>
-          <h1>Bảo hành &amp; Hậu mãi sản phẩm</h1>
-          <p>Tra cứu hạn bảo hành điện tử theo đơn hàng, gửi yêu cầu bảo hành và theo dõi tiến độ xử lý.</p>
-        </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <Link to="/orders" className="warranty-btn" style={{ textDecoration: 'none' }}>
-            Lịch sử đơn hàng
-          </Link>
-          <Link to="/account/profile" className="warranty-btn" style={{ textDecoration: 'none' }}>
-            Hồ sơ &amp; Địa chỉ
-          </Link>
-        </div>
-      </section>
+    <AccountLayout activeSection="warranties">
+      <div className="warranty-page">
+        <section className="warranty-hero">
+          <div>
+            <p className="warranty-hero__eyebrow">PIXELCORE AFTERSALES CARE</p>
+            <h1>Bảo hành &amp; Hậu mãi sản phẩm</h1>
+            <p>Tra cứu hạn bảo hành điện tử theo đơn hàng, gửi yêu cầu bảo hành và theo dõi tiến độ xử lý.</p>
+          </div>
+        </section>
 
       <form className="warranty-lookup" onSubmit={handleLookup}>
         <Search size={18} color="#64748b" aria-hidden="true" />
@@ -694,6 +688,7 @@ export default function WarrantiesPage() {
           })}
         </div>
       )}
-    </main>
+      </div>
+    </AccountLayout>
   )
 }

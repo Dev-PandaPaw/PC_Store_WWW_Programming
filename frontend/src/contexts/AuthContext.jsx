@@ -77,6 +77,12 @@ export function AuthProvider({ children }) {
       if (current === revision.current) setLoading(false)
     }
   }
+  const clearAuthSession = () => {
+    ++revision.current
+    setSession({ user: null, loginCart: null })
+    cacheUser(null)
+    setLoading(false)
+  }
   const logout = async () => {
     const current = ++revision.current
     try {
@@ -89,7 +95,7 @@ export function AuthProvider({ children }) {
     }
   }
   return (
-    <AuthContext.Provider value={{ user, loginCart, loading, login, logout, register, updateCachedUser, refreshUser }}>
+    <AuthContext.Provider value={{ user, loginCart, loading, login, logout, clearAuthSession, register, updateCachedUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

@@ -24,7 +24,10 @@ export default function StoreShell() {
   const pageBreadcrumbs = {
     '/login': [{ label: 'Đăng nhập' }],
     '/register': [{ label: 'Đăng ký' }],
+    '/account/profile': [{ label: 'Hồ sơ tài khoản' }],
+    '/account/change-password': [{ label: 'Hồ sơ tài khoản', to: '/account/profile' }, { label: 'Đổi mật khẩu' }],
     '/orders': [{ label: 'Đơn hàng của tôi' }],
+    '/warranties': [{ label: 'Bảo hành sản phẩm' }],
     '/checkout': [{ label: 'Giỏ hàng', to: '/cart' }, { label: 'Thanh toán' }],
     '/checkout/complete': [{ label: 'Giỏ hàng', to: '/cart' }, { label: 'Kết quả thanh toán' }],
   }[storePath]

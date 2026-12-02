@@ -8,6 +8,7 @@ import { formatVND } from '../utils/cart'
 import '../styles/orders.css'
 import useAdminAccess from '../hooks/useAdminAccess'
 import OrderReference from '../components/OrderReference'
+import AccountLayout from '../components/AccountLayout'
 import { checkoutDraftRemaining, formatDraftRemaining, shortOrderCode } from '../utils/checkout'
 import { hasAdminRole } from '../utils/authorization'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CreditCard, MapPin, Package, RefreshCw, ShieldCheck, ShoppingCart, X } from 'lucide-react'
@@ -437,10 +438,14 @@ export default function OrdersPage({ management = false }) {
   const { search } = useLocation()
   const viewerId = user?.id || demo?.userId
   const showDrafts = !management && new URLSearchParams(search).get('view') === 'drafts'
-  return (
+  const workspace = (
     <OrdersWorkspace key={`${management}:${showDrafts}:${viewerId || ''}`} management={management} viewerId={viewerId} showDrafts={showDrafts}
       authLoading={authLoading} canCheckAdmin={hasAdminRole(user) || (!user && Boolean(demo?.userId))} />
   )
+  if (!management && user) {
+    return <AccountLayout activeSection="orders">{workspace}</AccountLayout>
+  }
+  return workspace
 }
 
 function OrdersWorkspace({ management, viewerId, authLoading, canCheckAdmin, showDrafts }) {
