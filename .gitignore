@@ -31,6 +31,9 @@ media/*
 logs/
 tmp/
 
+# Local documentation
+/docs/
+
 # E2E / Node tooling
 node_modules/
 dist/

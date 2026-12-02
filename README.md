@@ -1,22 +1,19 @@
 # PC Store
 
-Luồng đặt hàng ORD01–ORD15 đã được bổ sung theo MVC, với checkout COD và đăng nhập từ development. Xem [hướng dẫn chạy và kiểm thử chức năng đặt hàng](docs/reports/ORDER_FEATURE_IMPLEMENTATION.md).
+Luồng đặt hàng ORD01–ORD15 đã được bổ sung theo MVC, với checkout COD và đăng nhập từ development.
 
 Kho mã nguồn cho đồ án website giới thiệu và bán máy PC trực tuyến.
 
-AI chạy trực tiếp trong backend Java bằng **Spring AI 2.0.2 + Google GenAI**, gồm tìm kiếm sản phẩm theo nhu cầu và tư vấn cấu hình. Xem [hướng dẫn cấu hình, chạy và kiểm tra AI](docs/AI.md). Không cần service Node.js riêng cho AI.
+AI chạy trực tiếp trong backend Java bằng **Spring AI 2.0.2 + Google GenAI**, gồm tìm kiếm sản phẩm theo nhu cầu và tư vấn cấu hình.
 
 ## Trạng thái hiện tại
 
-Repository đã có backend Spring Boot, frontend React, migration danh mục sản phẩm, tìm kiếm thông minh và tư vấn AI. Các tài liệu kế hoạch bên dưới mô tả phạm vi đồ án tổng thể, gồm cả những module chưa triển khai.
+Repository đã có backend Spring Boot, frontend React, migration danh mục sản phẩm, tìm kiếm thông minh và tư vấn AI.
 
 Java group và base package của dự án: `iuh.fit.nhom16.pcstore`.
 
-## Tài liệu bắt đầu
+## Cộng tác
 
-- [Kế hoạch toàn dự án](docs/PLAN.md)
-- [Quy ước cấu trúc repository](docs/STRUCTURE.md)
-- [Mục lục tài liệu](docs/README.md)
 - [Quy trình cộng tác](CONTRIBUTING.md)
 
 ## Phạm vi scaffold

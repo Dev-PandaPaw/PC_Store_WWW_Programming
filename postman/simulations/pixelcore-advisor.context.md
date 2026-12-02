@@ -1,6 +1,6 @@
 # PixelCore advisor simulation
 
-> Migration 2026-10-30: the TypeScript worker and Interactions mock described below were replaced by Spring AI in Java and the generateContent mock. Current commands and verification are in [docs/AI.md](../../docs/AI.md) and [pixelcore-advisor.context.yaml](pixelcore-advisor.context.yaml). The 2026-10-25 observations below are historical and do not establish the new implementation's behavior.
+> The 2026-10-30 migration replaced the TypeScript worker and Interactions mock with Spring AI in Java and the generateContent mock. The [simulation context](pixelcore-advisor.context.yaml) records verification for the Java implementation. The observations below describe the earlier implementation as of 2026-10-25.
 
 Recorded 2026-10-25. Reuses the repository's existing local mocks; no owning-team mock search was needed for this local contract subset.
 
