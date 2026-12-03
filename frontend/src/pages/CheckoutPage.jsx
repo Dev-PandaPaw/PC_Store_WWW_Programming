@@ -9,7 +9,6 @@ import { useAuth } from '../contexts/authContextStore'
 import { cartRows, checkoutSelection, hasUnavailableSelection } from '../utils/cartPacks'
 import CartDemoPanel from '../components/CartDemoPanel'
 import CartPackDetails from '../components/CartPackDetails'
-import CartQuantity from '../components/CartQuantity'
 import OrderReference from '../components/OrderReference'
 import AddressSelect from '../components/AddressSelect'
 import provinces from '../data/vietnamDistricts.json'
@@ -87,7 +86,7 @@ function CheckoutSteps({ step }) {
   )
 }
 
-function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, onQuantityChange, onQuantityValidityChange }) {
+function CheckoutProducts({ selection, hasInvalidQuantity, loading }) {
   const { selectedItems, selectedQuantity, selectedSubtotal } = selection
 
   return (
@@ -96,7 +95,7 @@ function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, on
         <span><ShoppingBag size={21} aria-hidden="true" /></span>
         <h2 id="checkout-products-title">Sản phẩm chọn mua</h2>
       </div>
-      <p className="checkout-products__note">Chỉnh số lượng tại đây. Phần chưa mua vẫn được giữ trong giỏ.</p>
+      <p className="checkout-products__note">Đổi số lượng trong <Link to="/cart">giỏ hàng</Link>.</p>
       {loading && <p className="checkout-status" role="status">Đang tải sản phẩm đã chọn…</p>}
       <ul className="checkout-selection-list">
         {selectedItems.map(item => {
@@ -113,17 +112,9 @@ function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, on
                 <strong>{item.name}</strong>
                 <span>{item.packId ? `${item.items.length} linh kiện mỗi bộ` : `Đơn giá: ${formatVND(item.price)}`}</span>
                 <div className="checkout-select-item__purchase">
-                  <div className="checkout-purchase-quantity">
-                    <CartQuantity
-                      id={item.id}
-                      name={item.name}
-                      quantity={item.quantity}
-                      availableQuantity={item.purchaseLimit}
-                      disabled={disabled || unavailable || item.purchaseLimit === 0}
-                      onUpdate={onQuantityChange}
-                      onValidityChange={onQuantityValidityChange}
-                    />
-                  </div>
+                  <span className="checkout-select-item__quantity">
+                    Số lượng: {item.quantity}{item.packId ? ' bộ' : ''}
+                  </span>
                   <strong className="checkout-select-item__total">{formatVND(item.price * item.quantity)}</strong>
                 </div>
                 {(unavailable || exceedsLimit) && (
@@ -140,7 +131,7 @@ function CheckoutProducts({ selection, hasInvalidQuantity, disabled, loading, on
       </ul>
       {hasInvalidQuantity && (
         <p className="checkout-purchase-warning" role="status">
-          Vui lòng chỉnh số lượng hoặc quay lại giỏ hàng để cập nhật các mặt hàng không khả dụng.
+          Vui lòng cập nhật trong giỏ hàng những mặt hàng vượt tồn kho hoặc không khả dụng.
         </p>
       )}
       <div className="checkout-products__subtotal" aria-live="polite">
@@ -246,11 +237,12 @@ export default function CheckoutPage() {
   const customerIdentity = user?.id || demo?.userId || ''
   const routeDraftId = new URLSearchParams(location.search).get('draft')
 
-  const initialIds = useMemo(() => readInitialSelectedIds(location.state), [location.state])
-  const [restoredIds, setRestoredIds] = useState(null)
-  const selectedIds = restoredIds ?? initialIds
-  const [purchaseQuantities, setPurchaseQuantities] = useState(() => location.state?.selectedCartQuantities ?? {})
-  const [invalidQuantityDrafts, setInvalidQuantityDrafts] = useState(() => new Set())
+  const cartSelection = useMemo(() => ({
+    ids: readInitialSelectedIds(location.state),
+    quantities: location.state?.selectedCartQuantities ?? {},
+  }), [location.state])
+  const [restoredSelection, setRestoredSelection] = useState(null)
+  const { ids: selectedIds, quantities: purchaseQuantities } = restoredSelection ?? cartSelection
   const [shipping, setShipping] = useState(() => shippingFromCustomer(user))
   const [savedAddresses, setSavedAddresses] = useState([])
   const [selectedAddressId, setSelectedAddressId] = useState('')
@@ -304,7 +296,7 @@ export default function CheckoutPage() {
     let active = true
     edited.current = new Set()
     loadedDraftId.current = null
-    setRestoredIds(null)
+    setRestoredSelection(null)
     setQuote(null)
     setCreated(null)
     setError('')
@@ -365,12 +357,9 @@ export default function CheckoutPage() {
     setError('')
     orderApi.draft(routeDraftId, controller.signal).then(({ data }) => {
       if (controller.signal.aborted) return
-      const selection = checkoutDraftSelection(data.request)
       edited.current = new Set(fields.map(([key]) => key))
       loadedDraftId.current = data.quote.id
-      setRestoredIds(selection.ids)
-      setPurchaseQuantities(selection.quantities)
-      setInvalidQuantityDrafts(new Set())
+      setRestoredSelection(checkoutDraftSelection(data.request))
       setShipping(data.request.shipping)
       setShippingMethod(data.quote.shippingMethod)
       setPaymentMethod(data.quote.paymentMethod)
@@ -426,7 +415,6 @@ export default function CheckoutPage() {
   const voucherSubtotal = useMemo(() => voucherOrderSubtotal(selectedItems), [selectedItems])
   const hasInvalidQuantity = selectedItems.some(item => item.quantity > item.purchaseLimit)
     || hasUnavailableSelection(selectedItems)
-  const hasInvalidDraft = selectedItems.some(item => invalidQuantityDrafts.has(item.id))
   const selectionPayload = useMemo(() => ({
     ...checkoutSelection(selectedItems.map(item => item.id)),
     selectedProductQuantities: Object.fromEntries(selectedItems
@@ -434,23 +422,6 @@ export default function CheckoutPage() {
     selectedPackQuantities: Object.fromEntries(selectedItems
       .filter(item => item.packId).map(item => [item.packId, item.quantity])),
   }), [selectedItems])
-
-  const changePurchaseQuantity = (id, quantity) => {
-    setError('')
-    setVoucherError('')
-    setPurchaseQuantities(previous => ({ ...previous, [id]: quantity }))
-    return { success: true }
-  }
-
-  const updateQuantityValidity = useCallback((id, valid) => {
-    setInvalidQuantityDrafts(current => {
-      if (current.has(id) === !valid) return current
-      const next = new Set(current)
-      if (valid) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }, [])
 
   const changeVoucher = code => {
     setVoucherCode(code)
@@ -501,7 +472,7 @@ export default function CheckoutPage() {
       setError('Vui lòng chọn ít nhất một sản phẩm cần mua từ giỏ hàng.')
       return
     }
-    if (hasInvalidQuantity || hasInvalidDraft) {
+    if (hasInvalidQuantity) {
       setError('Mặt hàng đã chọn đang vượt tồn kho hoặc có linh kiện không khả dụng.')
       return
     }
@@ -826,10 +797,7 @@ export default function CheckoutPage() {
           <CheckoutProducts
             selection={previewSelection}
             hasInvalidQuantity={hasInvalidQuantity}
-            disabled={busy || syncing || !ready}
             loading={!ready}
-            onQuantityChange={changePurchaseQuantity}
-            onQuantityValidityChange={updateQuantityValidity}
           />
           <form className="checkout-panel checkout-order-form" onSubmit={preview} aria-busy={busy} aria-labelledby="checkout-form-title">
             <div className="checkout-section-title">
@@ -1099,7 +1067,7 @@ export default function CheckoutPage() {
               <Link className="checkout-back" to="/cart"><ArrowLeft size={16} /> Quay lại giỏ hàng</Link>
               <button
                 className="store-button"
-                disabled={busy || syncing || authLoading || !ready || selectedItems.length === 0 || hasInvalidQuantity || hasInvalidDraft}
+                disabled={busy || syncing || authLoading || !ready || selectedItems.length === 0 || hasInvalidQuantity}
                 type="submit"
               >
                 Tính tổng tiền & Tiếp tục <ArrowRight size={17} />
